@@ -1,0 +1,155 @@
+/* --- 基礎樣式 --- */
+.card {
+    border-radius: 10px;
+    border: 1px solid #e5e7eb;
+}
+.card-header {
+    font-size: 1.15rem;
+    padding: 1rem 1.25rem;
+    background-color: #fff !important;
+    border-bottom: 1px solid #e5e7eb;
+}
+.table th, .table td {
+    text-align: center !important;
+    vertical-align: middle !important;
+    font-size: 0.95rem;
+}
+.table thead th {
+    background: #f8f9fa !important;
+    font-weight: 600;
+    border-bottom: 2px solid #e5e7eb;
+    color: #4b5563;
+}
+
+/* --- DataTables --- */
+.dt-container .dt-length {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.5rem;
+}
+.dt-container .dt-length select.form-select {
+    width: auto !important;
+    display: inline-block !important;
+    margin-right: 0 !important;
+}
+.dt-container .dt-length label {
+    margin-bottom: 0 !important;
+    white-space: nowrap !important;
+}
+.dt-container .dt-search {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+.dt-container .dt-search label {
+    margin-bottom: 0 !important;
+    white-space: nowrap !important;
+}
+.dt-container .row.dt-layout-row {
+    margin-bottom: 1rem;
+    align-items: center;
+}
+
+/* --- 功能按鈕與標題 --- */
+.btn-action-group {
+    display: flex;
+    justify-content: center;
+    gap: 4px;
+}
+.add-section-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #6c757d;
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+}
+.danger-section-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #dc3545;
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+}
+
+/* --- Modal --- */
+/* 全局字體設定 */
+.ls-wide { letter-spacing: 0.08em; }
+/* 佈局對齊修正 (Alignment Fixes) */
+.section-header {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    margin-bottom: 1rem !important;
+}
+.box-h-short { height: 150px !important; }
+.box-h-long { height: 360px !important; }
+.bg-surface-secondary {
+    background-color: #f3f5f7 !important; 
+    border-right: 1px solid #e9ecef;
+}
+.textarea-wrapper-readonly {
+    background-color: #ffffff;
+    border: 1px solid #dde2e5;
+    border-left: 4px solid #6c757d;
+    border-radius: 6px;
+    padding: 12px 16px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    display: flex;
+    flex-direction: column;
+}
+.textarea-wrapper-readonly textarea {
+    flex: 1; 
+    background: transparent;
+    border: none;
+    resize: none;
+    color: #343a40;
+    font-size: 0.95rem;
+    line-height: 1.7;
+    width: 100%;
+    outline: none;
+    padding: 0;
+    font-family: Consolas, "Monaco", "Courier New", monospace;
+}
+.form-control-modern {
+    background-color: #ffffff;
+    border: 1px solid #dee2e6;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 0.95rem;
+    line-height: 1.7;
+    color: #212529;
+    resize: none;
+    transition: all 0.2s ease-in-out;
+}
+.form-control-modern:focus {
+    background-color: #ffffff;
+    border-color: #86b7fe;
+    outline: 0;
+    box-shadow: 0 0 0 4px rgba(13,110,253,0.1); 
+}
+@media (min-width: 992px) {
+    .modal-dialog { height: 90vh; }
+    .modal-content { height: 100%; }
+}
+#batch-loading-overlay{
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.7);
+    z-index: 9999;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    backdrop-filter: blur(5px);
+}
+.loading-content{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}

@@ -1,0 +1,186 @@
+{% extends 'base.html' %}
+
+{% block title %} 使用者管理 {% endblock %}
+
+{% block extra_css %}
+<style>
+    body {
+        color: #8597a8;
+    }
+    .card {
+        border: 1px solid #e9ecef;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+        margin-bottom: 30px;
+        background-color: #fff;
+    }
+    .card-header {
+        background-color: #dbe0e3;
+        color: #6c757d;
+        font-weight: 600;
+        padding: 15px 20px;
+        border-bottom: 1px solid #e9ecef;
+    }
+    .btn-light-gray {
+        background-color: #6c757d;
+        border-color: #6c757d;
+        color: white;
+    }
+    .btn-light-gray:hover {
+        background-color: #5a6268;
+        border-color: #545b62;
+        color: white;
+    }
+    thead.thead-light-gray {
+        background-color: #f8f9fa;
+        color: #6c757d;
+    }
+    .form-label {
+        color: #6c757d;
+        font-size: 0.9rem;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <i class="bi bi-person-plus me-2"></i>新增使用者
+                </div>
+                <div class="card-body">
+                    <form id="createUserForm" method="POST" autocomplete="off">
+                        <div class="row g-3">
+
+                            <div class="col-md-6">
+                                <label for="email" class="form-label">Email <span class="text-danger">*</span></label>
+                                <input type="email" class="form-control bg-light border-0" id="email" name="email" placeholder="請輸入作為登入用的 Email" autocomplete="new-email-field" required>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="username" class="form-label">使用者名稱 <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control bg-light border-0" id="username" name="username" placeholder="請輸入使用者名稱" autocomplete="new-username-field" required>
+                            </div>
+                        
+                            <div class="col-md-6">
+                                <label for="password" class="form-label">使用者密碼 <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <input type="text" 
+                                           class="form-control bg-light border-0"
+                                           id="password" 
+                                           name="password" 
+                                           placeholder="點擊右側產生或手動輸入"
+                                           autocomplete="new-password"
+                                           readonly onfocus="this.removeAttribute('readonly');" 
+                                           required>
+
+                                    <button class="btn btn-outline-secondary" type="button" id="btnGeneratePass">
+                                        <i class="bi bi-magic me-1"></i>產生
+                                    </button>
+                                </div>
+                            </div>
+                        
+                            <div class="col-md-6">
+                                <label for="role" class="form-label">權限 (尚未啟用)</label>
+                                <select class="form-select bg-light border-0 text-secondary" id="role" name="role" disabled>
+                                    <option value="">請選擇權限</option>
+                                    <option value="1">一般使用者 (User)</option>
+                                    <option value="2">編輯 (Editor)</option>
+                                    <option value="0">系統管理員 (Admin)</option>
+                                </select>
+                            </div>
+                        </div>
+                    
+                        <div class="mt-4 text-end">
+                            <button type="reset" class="btn btn-sm btn-outline-secondary me-2">重設</button>
+                            <button type="submit" class="btn btn-sm btn-light-gray px-4">建立帳號</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-list-ul me-2"></i>目前帳號名單</span>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table id="usersTable" class="table table-hover align-middle" style="width:100%">
+                            <thead class="thead-light-gray">
+                                <tr>
+                                    <th style="width: 5%">ID</th>
+                                    <th style="width: 11% ">使用者名稱</th>
+                                    <th>電子郵件</th>
+                                    <th style="width: 8% ">權限</th>
+                                    <th style="width: 5% ">狀態</th>
+                                    <th style="width: 10% ">最後登入</th>
+                                    <th style="width: 10% ">建立時間</th>
+                                    <th style="width: 6%">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for user in user_list %}
+                                <tr>
+                                    <td class="text-muted">{{ user.id }}</td>
+                                    <td class="fw-bold text-secondary">{{ user.name }}</td>
+                                    <td class="text-muted">{{ user.email }}</td>
+                                    <td>
+                                        {% if user.role_id == 1 %}
+                                            <span class="badge bg-secondary bg-opacity-75">系統管理員</span>
+                                        {% elif user.role_id == 2 %}
+                                            <span class="badge bg-info bg-opacity-75 text-dark">編輯</span>
+                                        {% else %}
+                                            <span class="badge bg-light text-secondary border">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if user.is_active == 1 %}
+                                            <span class="badge bg-success bg-opacity-50 text-success-emphasis border border-success border-opacity-25">啟用</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25">停用</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-muted small">
+                                        {{ user.last_login.strftime('%Y-%m-%d %H:%S:%M') if user.last_login else '-' }}
+                                    </td>
+                                    <td class="text-muted small">
+                                        {{ user.created_at.strftime('%Y-%m-%d %H:%S:%M') if user.created_at else '-' }}
+                                    </td>
+                                    <td>
+                                        <div class="btn-group btn-group-sm">
+                                            <button class="btn btn-outline-secondary border-0 btn-edit" data-id="{{ user.id }}">
+                                                <i class="bi bi-pencil-square"></i>
+                                            </button>
+                                            <button class="btn btn-outline-secondary border-0 btn-delete" data-id="{{ user.id }}">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% else %}
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted py-4">
+                                        目前沒有使用者資料
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="/static/js/users.js"></script>
+{% endblock %}

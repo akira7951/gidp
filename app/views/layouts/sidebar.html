@@ -1,0 +1,98 @@
+<div class="sidebar bg-light vh-100 border-end">
+    <!-- 標題區 -->
+    <div class="p-3 border-bottom">
+        <h5 class="mb-0 fw-bold text-secondary">
+            <i class="bi bi-grid me-2"></i> GIDP
+        </h5>
+    </div>
+
+    <nav class="nav flex-column p-2">
+        <!-- Dashboard -->
+        <a href="/admin" class="nav-link text-dark py-2">
+            <i class="bi bi-speedometer2"></i>
+            <span class="ms-2">Dashboard</span>
+        </a>
+
+        <!-- 公司資訊 -->
+        <a href="/company-info" class="nav-link text-dark py-2">
+            <i class="bi bi-buildings"></i>
+            <span class="ms-2">企業資訊</span>
+        </a>
+
+        <!-- 排程設定 -->
+        <div class="nav-item">
+            <a class="nav-link text-dark py-2 d-flex justify-content-between align-items-center"
+               data-bs-toggle="collapse" href="#scheduleMenu" role="button" aria-expanded="false">
+                <span>
+                    <i class="bi bi-calendar-check"></i>
+                    <span class="ms-2">排程設定</span>
+                </span>
+                <i class="bi bi-chevron-down small"></i>
+            </a>
+            <div class="collapse ps-4" id="scheduleMenu">
+                <a href="/schedule/company/description" class="nav-link text-secondary py-1">
+                    <i class="bi bi-translate"></i>
+                    <span class="ms-2">企業簡介翻譯</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- 資料數據更新 -->
+        <a href="/manul" class="nav-link text-dark py-2">
+            <i class="bi bi-arrow-repeat"></i>
+            <span class="ms-2">資料數據更新</span>
+        </a>
+
+        <!-- 使用者管理 -->
+        <a href="/users" class="nav-link text-dark py-2">
+            <i class="bi bi-people"></i>
+            <span class="ms-2">使用者管理</span>
+        </a>
+        <!-- <div class="nav-item">
+            <a class="nav-link text-dark py-2 d-flex justify-content-between align-items-center"
+               data-bs-toggle="collapse" href="#userMenu" role="button" aria-expanded="false">
+                <span>
+                    <i class="bi bi-people"></i>
+                    <span class="ms-2">使用者管理</span>
+                </span>
+                <i class="bi bi-chevron-down small"></i>
+            </a>
+            <div class="collapse ps-4" id="userMenu">
+                <a href="/users" class="nav-link text-secondary py-1">
+                    <i class="bi bi-person-lines-fill"></i>
+                    <span class="ms-2">使用者帳號</span>
+                </a>
+                <a href="javascript:void(0);" class="nav-link text-secondary py-1">
+                    <i class="bi bi-person-badge"></i>
+                    <span class="ms-2">權限設定</span>
+                </a>
+                <a href="javascript:void(0);" class="nav-link text-secondary py-1">
+                    <i class="bi bi-clock-history"></i>
+                    <span class="ms-2">登入紀錄</span>
+                </a>
+            </div>
+        </div> -->
+
+        <!-- 系統設定 -->
+        <!-- <div class="nav-item">
+            <a class="nav-link text-dark py-2 d-flex justify-content-between align-items-center"
+               data-bs-toggle="collapse" href="javascript:void(0);" role="button" aria-expanded="false">
+                <span>
+                    <i class="bi bi-gear"></i>
+                    <span class="ms-2">系統設定</span>
+                </span>
+                <i class="bi bi-chevron-down small"></i>
+            </a>
+            <div class="collapse ps-4" id="settingsMenu">
+                <a href="javascript:void(0);" class="nav-link text-secondary py-1">
+                    <i class="bi bi-sliders"></i>
+                    <span class="ms-2">一般設定</span>
+                </a>
+                <a href="javascript:void(0);" class="nav-link text-secondary py-1">
+                    <i class="bi bi-bell"></i>
+                    <span class="ms-2">通知設定</span>
+                </a>
+            </div>
+        </div> -->
+    </nav>
+</div>

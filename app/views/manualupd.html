@@ -1,0 +1,86 @@
+{% extends 'base.html' %}
+
+{% block title %} 資料數據更新 {% endblock %}
+
+{% block extra_css %}{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm border-0 mt-4">
+    <div class="card-header bg-white fw-semibold">
+        API Update Management
+    </div>
+
+    <div class="card-body">
+        <div class="alert alert-danger mb-3">
+            <strong>Reminder:</strong> Please trigger only one API at a time to avoid queuing or system overload
+        </div>
+        <table id="apiTable" class="table table-striped table-bordered align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>API Name</th>
+                    <th>API Endpoint</th>
+                    <th>Description</th>
+                    <th>Auto Update Time</th>
+                    <th>Manual Trigger</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sk in sk_list %}
+                <tr>
+                    <td>{{ sk.api_name }}</td>
+                    <td>{{ sk.endpoint }}</td>
+                    <td>{{ sk.description }}</td>
+                    <td>{{ sk.upd_time }}</td>
+                    <td>
+                        <button type="button" class="btn btn-success btn-sm">
+                            <i class="bi bi-lightning-fill me-1"></i> Trigger
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function(){
+    $('#apiTable').DataTable({
+        responsive: true,
+        paging: true,
+        searching: true,
+        ordering: true,
+        info: true
+    });
+
+    // manual trigger button action
+    $('#apiTable').on('click','.btn-success',function()
+    {
+        const $row = $(this).closest('tr');
+        const apiEndpoint = $row.find('td:nth-child(2)').text();
+
+        $(this).prop('disabled', true).html('<span class="spinner-border spinner-border-sm"></span> Triggering...');
+
+        // ajax request
+        $.ajax({
+            url: apiEndpoint,
+            method: 'POST',
+            success: function(res)
+            {
+                alert(`API ${apiEndpoint} triggered successfully!`);
+            },
+            error: function()
+            {
+                alert(`Failed to trigger API ${apiEndpoint}`);
+            },
+            complete: function()
+            {
+                $row.find('.btn-success').prop('disabled',false).html('<i class="bi bi-lightning-fill me-1"></i> Trigger');
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

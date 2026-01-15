@@ -1,0 +1,75 @@
+.card{
+    border-radius: 10px;
+    border: 1px solid #e5e7eb;
+}
+.card-header{
+    font-size: 1.15rem;
+    padding: 1rem 1.25rem;
+}
+#companyForm .form-label{
+    font-weight: 600;
+}
+#companyForm .form-select{
+    min-width: 260px;
+}
+.select2-container--default .select2-selection--single{
+    height: 42px;
+    padding: 5px 8px;
+    border: 1px solid #ced4da;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+}
+.select2-container--default .select2-results > .select2-results__options{
+    max-height: 480px;
+}
+.select2-dropdown{
+    border-radius: 8px;
+    border: 1px solid #d1d5db;
+    box-shadow: 0px 4px 16px rgba(0,0,0,0.08);
+}
+.table thead th{
+    background: #f8f9fa !important;
+    font-weight: 600;
+}
+.table td{
+    vertical-align: middle;
+}
+.no-data{
+    text-align: center !important;
+    padding: 50px 20px;
+    font-size: 1.1rem;
+    color: #6b7280;
+}
+
+.custom-dark-tabs{
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.custom-dark-tabs .nav-link,
+.custom-dark-tabs .nav-link:focus{
+    color: #9ca3af !important;
+    background-color: transparent !important;
+    border: none !important;
+    border-bottom: 3px solid transparent !important;
+    border-radius: 0 !important;
+    padding: 12px 24px;
+    font-weight: 600;
+    margin-right: 4px;
+    transition: all 0.2s ease;
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+.custom-dark-tabs .nav-link:hover{
+    color: #4b5563 !important;
+    background-color: transparent !important;
+}
+
+.custom-dark-tabs .nav-link.active,
+.custom-dark-tabs .nav-link.active:focus,
+.custom-dark-tabs .nav-link.active:hover{
+    color: #1f2937 !important;
+    background-color: transparent !important;
+    border-bottom: 3px solid #4b5563 !important;
+}

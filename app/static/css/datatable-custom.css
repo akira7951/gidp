@@ -1,0 +1,28 @@
+.dt-container .page-item .page-link {
+    color: #5c636a !important;
+    background-color: #ffffff !important;
+    border-color: #dee2e6 !important;
+    box-shadow: none !important;
+}
+/* 2. 滑鼠懸停 (Hover) */
+.dt-container .page-item:not(.active):not(.disabled) .page-link:hover {
+    color: #000000 !important;
+    background-color: #e9ecef !important;
+    border-color: #dee2e6 !important;
+}
+/* 3. 選中狀態 (Active) - 將底色改為灰色 */
+.dt-container .page-item.active .page-link {
+    background-color: #5c636a !important;
+    border-color: #5c636a !important;
+    color: #ffffff !important;
+}
+/* 4. 點擊聚焦 (Focus) */
+.dt-container .page-link:focus {
+    box-shadow: 0 0 0 0.25rem rgba(92,99,106,0.25) !important;
+}
+/* 5. 搜尋框聚焦顏色 (也一併修正前綴) */
+.dt-container .dt-search input:focus {
+    border-color: #5c636a !important;
+    box-shadow: 0 0 0 0.25rem rgba(92,99,106,0.25) !important;
+    outline: 0 !important;
+}

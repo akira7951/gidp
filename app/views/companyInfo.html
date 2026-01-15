@@ -1,0 +1,230 @@
+{% extends 'base.html' %}
+
+{% block title %} 公司基本資料 {% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/companyinfo.css">
+{% endblock %}
+
+{% block content %}
+<div class="card shadow-sm border-0 mt-4">
+    <div class="card-header bg-white fw-semibold d-flex align-items-center">公司基本資料</div>
+
+    <div class="card-body">
+        <form id="companyForm" class="row row-cols-1 row-cols-md-3 g-4 align-items-end mb-4">
+            <div class="col-md-4">
+                <label for="countrySelect" class="form-label">選擇國家</label>
+                <select id="countrySelect" class="form-select">
+                    <option value="" selected disabled>請選擇國家</option>
+                    {% set grouped_countries = {} %}
+                    {% for country in country_list %}
+                        {% set first_letter = country.name_en[0].upper() %}
+                        {% if first_letter not in grouped_countries %}
+                            {% set _ = grouped_countries.update({first_letter: []}) %}
+                        {% endif %}
+                        {% set _ = grouped_countries[first_letter].append(country) %}
+                    {% endfor %}
+                    {% for letter, countries in grouped_countries|dictsort %}
+                        <optgroup label="{{ letter }}">
+                            {% for country in countries|sort(attribute='name_en') %}
+                                <option value="{{ country.country_id }}">
+                                    {{ country.name_zh }} ({{ country.name_en }})
+                                </option>
+                            {% endfor %}
+                        </optgroup>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-md-4">
+                <label for="categorySelect" class="form-label">選擇市場分類</label>
+                <select id="categorySelect" class="form-select" disabled>
+                    <option value="">請先選擇國家</option>
+                </select>
+            </div>
+
+            <div class="col-md-4">
+                <label for="companySelect" class="form-label">選擇公司</label>
+                <select id="companySelect" class="form-select" disabled>
+                    <option value="">請先選擇市場分類</option>
+                </select>
+            </div>
+        </form>
+
+        <div id="companyDetailCard" class="mt-4" style="display:none;">
+            <div class="border rounded-3 p-4 shadow-sm bg-white">
+                
+                <ul class="nav nav-tabs custom-dark-tabs mb-4" id="companyTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="basic-tab" data-bs-toggle="tab" data-bs-target="#basic-pane" type="button" role="tab">
+                            <i class="bi bi-building me-1"></i> 基本資料
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="product-tab" data-bs-toggle="tab" data-bs-target="#product-pane" type="button" role="tab">
+                            <i class="bi bi-box-seam me-1"></i> 產品介紹
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="competitor-tab" data-bs-toggle="tab" data-bs-target="#competitor-pane" type="button" role="tab">
+                            <i class="bi bi-people me-1"></i> 競爭者
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="event-tab" data-bs-toggle="tab" data-bs-target="#event-pane" type="button" role="tab">
+                            <i class="bi bi-clock-history me-1"></i> 重要事件
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="future-event-tab" data-bs-toggle="tab" data-bs-target="#future-event-pane" type="button" role="tab">
+                            <i class="bi bi-calendar-event me-1"></i> 未來事件
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="companyTabsContent">
+                    
+                    <div class="tab-pane fade show active" id="basic-pane" role="tabpanel">
+                        <table class="table table-bordered mb-3">
+                            <tbody>
+                                <tr><th>CID</th><td id="d_cid"></td></tr>
+                                <tr><th style="width: 200px;">公司名稱</th><td id="d_c_name"></td></tr>
+                                <tr><th>產業</th><td id="d_ind"></td></tr>
+                                <tr><th>公司狀態</th><td id="d_status"></td></tr>
+                                <tr><th>公司類型</th><td id="d_type"></td></tr>
+                                <tr><th>電話</th><td id="d_phone"></td></tr>
+                                <tr><th>傳真</th><td id="d_fax"></td></tr>
+                                <tr><th>城市</th><td id="d_city"></td></tr>
+                                <tr><th>郵遞區號</th><td id="d_zipcode"></td></tr>
+                                <tr>
+                                    <th>地址</th>
+                                    <td>
+                                        <div id="d_addr1"></div>
+                                        <div id="d_addr2"></div>
+                                        <div id="d_addr3"></div>
+                                        <div id="d_addr4"></div>
+                                    </td>
+                                </tr>
+                                <tr><th>成立時間</th><td id="d_founded"></td></tr>
+                                <tr><th>網站</th><td><a id="d_webpage" href="" target="_blank"></a></td></tr>
+                            </tbody>
+                        </table>
+
+                        <div class="card mb-3">
+                            <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                                <span class="fw-bold text-secondary"><i class="bi bi-card-text me-1"></i> 公司簡介 (短)</span>
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <button type="button" class="btn btn-outline-secondary btn-lang" data-target="short" data-lang="en">English</button>
+                                    <button type="button" class="btn btn-secondary btn-lang active" data-target="short" data-lang="zh">中文</button>
+                                </div>
+                            </div>
+                            <div class="card-body bg-light-subtle">
+                                <div id="box_short_zh" class="desc-content fw-normal"></div>
+                                <div id="box_short_en" class="desc-content d-none text-muted"></div>
+                            </div>
+                        </div>
+
+                        <div class="card">
+                            <div class="card-header bg-light d-flex justify-content-between align-items-center py-2">
+                                <span class="fw-bold text-secondary"><i class="bi bi-file-text me-1"></i> 公司簡介 (長)</span>
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <button type="button" class="btn btn-outline-secondary btn-lang" data-target="long" data-lang="en">English</button>
+                                    <button type="button" class="btn btn-secondary btn-lang active" data-target="long" data-lang="zh">中文</button>
+                                </div>
+                            </div>
+                            <div class="card-body bg-light-subtle">
+                                <div id="box_long_zh" class="desc-content fw-normal" style="line-height: 1.6;"></div>
+                                <div id="box_long_en" class="desc-content d-none text-muted" style="line-height: 1.6;"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="product-pane" role="tabpanel">
+                        <div id="product-loading" class="text-center py-5 d-none">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                        <div id="product-content">
+                            <table id="productsTable" class="table table-hover table-striped" style="width:100%">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width: 30%">產品名稱</th>
+                                        <th>產品描述</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="competitor-pane" role="tabpanel">
+                        <div id="competitor-loading" class="text-center py-5 d-none">
+                            <div class="spinner-border text-primary" role="status"></div>
+                        </div>
+                        <div id="competitor-content">
+                            <table id="competitorsTable" class="table table-hover table-striped" style="width:100%">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>競爭公司名稱</th>
+                                        <th style="width: 31%">產業</th>
+                                        <th style="width: 12%">國家</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="event-pane" role="tabpanel">
+                        <div id="event-loading" class="text-center py-5 d-none">
+                            <div class="spinner-border text-secondary" role="status"></div>
+                        </div>
+                        <div id="event-content">
+                            <table id="eventsTable" class="table table-hover table-striped" style="width:100%">
+                                <thead class="table-light">
+                                    <tr class="text-center">
+                                        <th style="width: 21%">標題</th>
+                                        <th>摘要</th>
+                                        <th style="width: 5%">發佈日期</th>
+                                        <th style="width: 5%">主要日期</th>
+                                        <th style="width: 6%">類型</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="future-event-pane" role="tabpanel">
+                        <div id="future-event-loading" class="text-center py-5 d-none">
+                            <div class="spinner-border text-secondary" role="status"></div>
+                        </div>
+                        <div id="future-event-content">
+                            <table id="futureEventsTable" class="table table-hover table-striped" style="width:100%">
+                                <thead class="table-light">
+                                    <tr class="text-center">
+                                        <th style="width: 21%">標題</th>
+                                        <th>摘要</th>
+                                        <th style="width: 5%">發佈日期</th>
+                                        <th style="width: 5%">主要日期</th>
+                                        <th style="width: 6%">類型</th>
+                                    </tr>
+                                </thead>
+                                <tbody></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/companyinfo.js"></script>
+{% endblock %}

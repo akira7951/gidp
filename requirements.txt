@@ -1,0 +1,52 @@
+# --- Web Framework & Core ---
+fastapi==0.115.12
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+Jinja2==3.1.6
+
+# --- Data Validation & Configuration ---
+pydantic==2.11.5
+pydantic-settings==2.9.1
+email-validator
+python-dotenv==1.1.1
+
+# --- Authentication & Security ---
+passlib==1.7.4
+bcrypt==4.0.1
+cryptography==45.0.3
+
+# --- Database & Storage (General) ---
+SQLAlchemy==2.0.44
+aiomysql==0.2.0
+redis==6.2.0
+
+# --- Snowflake Database ---
+snowflake-connector-python==3.18.0
+snowflake-sqlalchemy==1.7.7
+
+# --- Async Tasks & Scheduling ---
+apscheduler==3.10.4
+rq==1.16.2
+
+# --- HTTP Clients ---
+httpx==0.28.1
+requests==2.32.3
+
+# --- Cloud Services (AWS) ---
+boto3==1.40.49
+aioboto3==15.4.0
+
+# --- AI & Data Science ---
+google-generativeai==0.8.6
+pandas==2.2.3
+numpy==2.3.0
+scikit-learn==1.7.2
+
+# --- Utilities & Parsing ---
+beautifulsoup4==4.13.4
+html5lib==1.1
+tenacity==9.1.2
+pytz==2025.2
+
+# --- Development & Debugging ---
+IPython==8.30

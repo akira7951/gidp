@@ -1,0 +1,131 @@
+body {
+    font-family: 'Segoe UI', sans-serif;
+    background-color: #f8f9fa;
+    margin: 0;
+}
+
+/* Sidebar */
+.sidebar {
+    width: 240px;
+    height: 100vh;
+    position: fixed;
+    top: 0;
+    left: 0;
+    background-color: #f8f9fa;
+    color: #212529;
+    border-right: 1px solid #dee2e6;
+    z-index: 1000;
+    transition: width 0.3s ease;
+    overflow-x: hidden;
+}
+
+/* 收合 sidebar */
+.sidebar.collapsed {
+    width: 60px;
+}
+
+/* Sidebar nav link */
+.sidebar .nav-link {
+    display: flex;
+    align-items: center;
+    padding: 10px 16px;
+    text-decoration: none;
+    border-radius: 6px;
+    color: #495057;
+    transition: all 0.2s ease;
+}
+
+/* Icon margin */
+.sidebar .nav-link i {
+    justify-content: center;
+    position: relative;
+}
+
+/* 收合時文字隱藏 */
+.sidebar.collapsed .nav-link span {
+    display: none;
+}
+
+.sidebar.collapsed .nav-link:hover::after {
+    content: attr(title);
+    position: absolute;
+    left: 70px;
+    background: #fff;
+    color: #212529;
+    border: 1px solid #dee2e6;
+    border-radius: 4px;
+    padding: 4px 8px;
+    white-space: nowrap;
+    font-size: 0.9rem;
+    z-index: 2000;
+}
+
+/* Sidebar 標題區對齊 Header */
+.sidebar .p-3.border-bottom {
+    height: 69px; /* 與 header 高度一致 */
+    display: flex;
+    align-items: center;
+    padding: 0 20px; /* 與 header padding 對齊 */
+    border-bottom: 1px solid #dee2e6;
+}
+
+/* hover */
+.sidebar .nav-link:hover {
+    background-color: #adb5bd;
+    color: #212529;
+}
+
+/* 子選單 */
+.sidebar .collapse .nav-link {
+    padding-left: 30px;
+}
+.sidebar.collapsed .collapse .nav-link {
+    padding-left: 16px;
+}
+.sidebar.collapsed .collapse .nav-link span {
+    display: none;
+}
+
+/* Main content */
+.main-content {
+    margin-left: 240px;
+    transition: margin-left 0.3s ease;
+}
+.sidebar.collapsed ~ .main-content,
+.main-content.sidebar-collapsed {
+    margin-left: 60px;
+}
+
+/* Header */
+header {
+    background-color: #fff;
+    border-bottom: 1px solid #dee2e6;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.brand {
+    font-weight: 600;
+    color: #212529;
+}
+.toggle-btn {
+    border: none;
+    background: none;
+    font-size: 1.5rem;
+    color: #495057;
+    cursor: pointer;
+}
+
+/* RWD */
+@media (max-width: 992px) {
+    .sidebar {
+        transform: translateX(-100%);
+    }
+    .sidebar.active {
+        transform: translateX(0);
+    }
+    .main-content {
+        margin-left: 0;
+    }
+}
