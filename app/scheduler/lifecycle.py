@@ -4,8 +4,8 @@ from apscheduler.triggers.cron import CronTrigger
 from pytz import timezone
 
 from app.core.config import TIME_ZONE
-from app.scheduler.jobs import SCHEDULE_JOBS,TYPE_ETL,TYPE_DB
-from app.scheduler.wrappers import run_etl_task,run_db_task
+from app.scheduler.jobs import SCHEDULE_JOBS,TYPE_ETL,TYPE_DB,TYPE_ASYNC
+from app.scheduler.wrappers import run_etl_task,run_db_task,run_async_task
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,8 @@ async def init_scheduler():
             target_wrapper = run_etl_task
         elif job.job_type == TYPE_DB:
             target_wrapper = run_db_task
+        elif job.job_type == TYPE_ASYNC:
+            target_wrapper = run_async_task
         else:
             logger.warning(f"⚠️ Unknown job type '{job.job_type}' for {job.id}, skipping.")
             continue

@@ -1,13 +1,15 @@
+import logging
+import requests
+import asyncio
+import time
+from bs4 import BeautifulSoup
+from datetime import datetime
+from typing import List,Dict,Any
 from fastapi import HTTPException,status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select,update,insert,bindparam
 from sqlalchemy.exc import SQLAlchemyError
-
-from bs4 import BeautifulSoup
-from datetime import datetime
-from typing import List,Dict,Any
 from concurrent.futures import ThreadPoolExecutor
-import logging,requests,asyncio,time
 
 from app.models.stock_tw import StockTW
 from app.utils.job_tracker import AsyncJobTracker
@@ -17,6 +19,7 @@ logger = logging.getLogger(__name__)
 
 class _TWSEStockConfig:
     URL = 'https://isin.twse.com.tw/isin/C_public.jsp'
+    URL_INNOVATIVE = f'{URL}?strMode=1' # 未上市上櫃
     URL_LISTED = f'{URL}?strMode=2' # 上市
     URL_OTC = f'{URL}?strMode=4' # 上櫃
     URL_EMERGING = f'{URL}?strMode=5' # 興櫃
@@ -36,9 +39,16 @@ def _scrape_worker(url: str,market_segment: int)->List[Dict[str,Any]]:
         soup = BeautifulSoup(res.text,'html.parser')
         rows = soup.find_all('tr')
         
+        # strMode=1 (未上市上櫃) 只有6個欄沒有市場別欄位
+        # strMode=2/4/5 有7個欄 包含市場別
+        has_market_col = market_segment != 1
+        min_cols = 7 if has_market_col else 6
+        industry_idx = 4 if has_market_col else 3
+        cfi_code_idx = 5 if has_market_col else 4
+        
         for row in rows:
             cols = row.find_all('td')
-            if len(cols) < 7: continue
+            if len(cols) < min_cols: continue
             code_name_raw = cols[0].text.strip()
             parts = code_name_raw.split(maxsplit=1)
             if len(parts) != 2: continue
@@ -57,8 +67,8 @@ def _scrape_worker(url: str,market_segment: int)->List[Dict[str,Any]]:
                 'isin_code': cols[1].text.strip(),
                 'listing_date': listing_date,
                 'market_segment': market_segment,
-                'industry': cols[4].text.strip() or None,
-                'cfi_code': cols[5].text.strip() or None
+                'industry': cols[industry_idx].text.strip() or None,
+                'cfi_code': cols[cfi_code_idx].text.strip() or None
             }
             data.append(entry)
     except Exception as e:
@@ -92,12 +102,13 @@ class TwseStockEtlPipeline:
     async def _step_extract(self)->List[Dict[str,Any]]:
         loop = asyncio.get_running_loop()
         with ThreadPoolExecutor(max_workers=2) as executor:
+            task_innovate = loop.run_in_executor(executor,_scrape_worker,_TWSEStockConfig.URL_INNOVATIVE,1)
             task_listed = loop.run_in_executor(executor,_scrape_worker,_TWSEStockConfig.URL_LISTED,2)
             task_otc = loop.run_in_executor(executor,_scrape_worker,_TWSEStockConfig.URL_OTC,4)
             task_emerging = loop.run_in_executor(executor,_scrape_worker,_TWSEStockConfig.URL_EMERGING,5)
-            results = await asyncio.gather(task_listed,task_otc,task_emerging)
+            results = await asyncio.gather(task_innovate,task_listed,task_otc,task_emerging)
         
-        total_data = results[0]+results[1]+results[2]
+        total_data = results[0]+results[1]+results[2]+results[3]
         return total_data
     
     async def _step_load(self,source_data: List[Dict[str,Any]])->Dict[str,int]:

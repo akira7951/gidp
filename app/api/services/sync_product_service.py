@@ -2,18 +2,18 @@ from sqlalchemy import Engine,text
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Any,Dict,List,Tuple
 from datetime import datetime
-import time,logging,asyncio,pytz
+import time,logging,asyncio,pytz,gc
 
 from app.models.company_products import CompanyProduct
 from app.utils.job_tracker import AsyncJobTracker
-from app.utils.error_logger import ErrorLogger
+from app.utils.system_monitor import SystemMonitor
 
 logger = logging.getLogger(__name__)
-E_LOGGER = ErrorLogger(service_name='sync_product')
 
 class _Config:
-    CHUNK_SIZE = 10000 
-    BATCH_SIZE = 5000
+    CHUNK_SIZE = 1500 
+    BATCH_SIZE = 1500
+    SF_TIMEOUT_SECONDS = 600
     TW_TZ = pytz.timezone('Asia/Taipei')
     
     SQL_SNOWFLAKE = """
@@ -61,7 +61,7 @@ def _map_snowflake_row(row: Any)->Dict[str,Any]:
             'product_name': row['PRODUCT_NAME'],
             'product_desp': row['PRODUCT_DESP'],
             'current_flag': row['CURRENT_FLAG'],
-            'row_hash': row['ROW_HASH']
+            'row_hash': row.get('ROW_HASH',row.get('row_hash'))
         }
 
 async def _batch_write_fast(db: AsyncSession,model: Any,records: List[dict],is_update: bool):
@@ -73,6 +73,8 @@ async def _batch_write_fast(db: AsyncSession,model: Any,records: List[dict],is_u
         else:
             await db.run_sync(lambda session: session.bulk_insert_mappings(model, records))
         await db.commit()
+        
+        db.expunge_all()
     except Exception as e:
         await db.rollback()
         logger.error(f'Batch write failed: {e}')
@@ -95,7 +97,10 @@ def _producer_task(sf_engine: Engine,queue: asyncio.Queue,loop: asyncio.Abstract
         with sf_engine.connect() as conn:
             # stream_results=True 避免 OOM
             result = conn.execute(
-                text(_Config.SQL_SNOWFLAKE).execution_options(stream_results=True)
+                text(_Config.SQL_SNOWFLAKE).execution_options(
+                    stream_results=True,
+                    timeout=_Config.SF_TIMEOUT_SECONDS
+                )
             )
             result_mapping = result.mappings()
             
@@ -107,8 +112,12 @@ def _producer_task(sf_engine: Engine,queue: asyncio.Queue,loop: asyncio.Abstract
                 batch_data = [_map_snowflake_row(row) for row in rows]
                 fut = asyncio.run_coroutine_threadsafe(queue.put(batch_data),loop)
                 fut.result()
+                
+                del rows
+                del batch_data
     except Exception as e:
         logger.error(f'Producer failed: {e}')
+        asyncio.run_coroutine_threadsafe(queue.put(e),loop).result()
     finally:
         asyncio.run_coroutine_threadsafe(queue.put(None),loop).result()
 
@@ -123,6 +132,11 @@ async def _consumer_task(db: AsyncSession,queue: asyncio.Queue,existing_map: Dic
     
     while True:
         batch = await queue.get()
+        
+        if isinstance(batch,Exception):
+            queue.task_done()
+            raise batch
+        
         if batch is None:
             queue.task_done()
             break
@@ -166,16 +180,20 @@ async def _consumer_task(db: AsyncSession,queue: asyncio.Queue,existing_map: Dic
         
         # 寫入 Buffer
         if len(insert_buffer) >= _Config.BATCH_SIZE:
-            await _batch_write_fast(db, CompanyProduct,insert_buffer,is_update=False)
+            await _batch_write_fast(db,CompanyProduct,insert_buffer,is_update=False)
             stats['inserted']+=len(insert_buffer)
-            insert_buffer = []
+            insert_buffer.clear()
             
         if len(update_buffer) >= _Config.BATCH_SIZE:
-            await _batch_write_fast(db, CompanyProduct,update_buffer,is_update=True)
+            await _batch_write_fast(db,CompanyProduct,update_buffer,is_update=True)
             stats['updated']+=len(update_buffer)
-            update_buffer = []
+            update_buffer.clear()
             
         queue.task_done()
+    
+        del batch
+        if stats['total_processed'] % (_Config.BATCH_SIZE*5) == 0:
+            gc.collect()
     
     # 清空剩餘 Buffer
     if insert_buffer:
@@ -191,18 +209,24 @@ async def sync_product(sf_engine: Engine,db: AsyncSession):
     async with AsyncJobTracker('sync_company_products',session=db):
         start_time = time.perf_counter()
         
-        result = await db.execute(text(_Config.SQL_MYSQL_EXISTING))
-        local_rows = result.mappings().all()
+        SystemMonitor.check_memory_safety(threshold_percent=85)
         
         existing_map = {}
-        for r in local_rows:
-            # Key: (company_id, product_id)
-            existing_map[(r['company_id'],r['product_id'])] = {
-                'id': r['id'],
-                'hash': r['row_hash']
-            }
+        stmt = text(_Config.SQL_MYSQL_EXISTING).execution_options(yield_per=5000)
+        result = await db.stream(stmt)
+        
+        async for partition in result.partitions():
+            for row in partition:
+                # 透過 ._mapping 將 Row 物件安全轉換為字典格式
+                mapping = row._mapping
+                existing_map[(mapping['company_id'],mapping['product_id'])] = {
+                    'id': mapping['id'],
+                    'hash': mapping['row_hash']
+                }
 
-        queue = asyncio.Queue(maxsize=10) # 緩衝 10 個 chunks
+        gc.collect()
+        
+        queue = asyncio.Queue(maxsize=3) # 緩衝 10 個 chunks
         loop = asyncio.get_running_loop()
         
         # producer thread
@@ -211,8 +235,13 @@ async def sync_product(sf_engine: Engine,db: AsyncSession):
         # consumer
         consumer_task = asyncio.create_task(_consumer_task(db,queue,existing_map))
         
-        await producer_fut
-        stats,seen_keys = await consumer_task
+        try:
+            stats,seen_keys = await consumer_task
+            await producer_fut
+        except Exception as e:
+            if not consumer_task.done():
+                consumer_task.cancel()
+            raise e
         
         all_existing_keys = set(existing_map.keys())
         keys_to_delete = list(all_existing_keys-seen_keys)
@@ -234,6 +263,10 @@ async def sync_product(sf_engine: Engine,db: AsyncSession):
                f"Del: {total_deleted}, Skip: {stats['skipped']}")
         
         elapsed = round(time.perf_counter()-start_time,3)
+        
+        del existing_map
+        del seen_keys
+        gc.collect()
         
         return {
             'success': True,

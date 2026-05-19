@@ -66,7 +66,7 @@ async def get_company_description(
     return await admin_schedule_service.get_company_description(cid=cid,db=db)
 
 # 人工編輯 - 公司中文簡介
-@router.put('/company/{cid}/description',summary='Update Company Description ZH')
+@router.put('/company/{cid}/description',summary='Update Company Description ZH',response_model=AppResponse)
 async def update_company_description(
     body: DescriptionUpdate,
     cid: int = Path(...,description='Company ID'),

@@ -8,6 +8,7 @@ import bcrypt
 from app.core.config import TIME_ZONE
 from app.core.jwt import jwt_handler
 from app.models.user_admin import UserAdmin
+from app.models.permission_setting import PermissionRole
 
 class AuthService:
     @staticmethod
@@ -30,10 +31,16 @@ class AuthService:
         email = login_data.get('email','').strip()
         password = login_data.get('password','').strip()
         
-        # 查詢使用者
-        stmt = select(UserAdmin).where(UserAdmin.email==email)
+        # 查詢使用者（含角色名稱）
+        stmt = (
+            select(UserAdmin,PermissionRole.role_name)
+            .outerjoin(PermissionRole,UserAdmin.role_id==PermissionRole.role_id)
+            .where(UserAdmin.email==email)
+        )
         result = await db.execute(stmt)
-        user = result.scalars().first()
+        row = result.first()
+        user = row[0] if row else None
+        role_name = row[1] if row else None
         
         # 驗證帳號是否存在
         if not user:
@@ -66,7 +73,7 @@ class AuthService:
             pass
 
         access_token = jwt_handler.create_access_token(
-            data={'sub': user.email,'uid': user.id,'name': user.name}
+            data={'sub': user.email,'uid': user.id,'name': user.name,'role_id': user.role_id,'role_name': role_name or ''}
         )
         
         return {'access_token': access_token,'token_type': 'bearer'}

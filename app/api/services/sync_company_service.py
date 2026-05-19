@@ -1,11 +1,11 @@
 from fastapi import HTTPException,status
-from sqlalchemy import text,Engine
+from sqlalchemy import text,Engine,select
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import SQLAlchemyError
 from typing import List,Dict,Any,Optional
 from datetime import date
-import asyncio,logging,time
+import asyncio,logging,time,gc,hashlib,json
 
 from app.utils.time import TimeService
 from app.utils.job_tracker import AsyncJobTracker
@@ -16,6 +16,7 @@ E_LOGGER = ErrorLogger(service_name='sync_company')
 logger = logging.getLogger(__name__)
 
 class _CompanyConfig:
+    CHUNK_SIZE = 5000
     SQL_ALL_COMPANIES = """
         SELECT 
             COMPANYID AS "COMPANYID",
@@ -98,9 +99,43 @@ def _map_row_to_dict(row: Any)->Dict[str,Any]:
         logger.error(f'Mapping Error: Missing column {str(e)}')
         raise e
 
+def _compute_hash(data: dict)->str:
+    """計算資料列的 MD5 雜湊值 用於快速比對差異"""
+    def _to_str(val):
+        if val is None: return ''
+        if isinstance(val,date): return val.strftime('%Y-%m-%d')
+        return str(val).strip()
+    
+    addr = data.get('addr')
+    if isinstance(addr,str):
+        try: addr = json.loads(addr)
+        except: addr = {}
+    elif not isinstance(addr,dict):
+        addr = {}
+    
+    components = [
+        _to_str(data.get('company_name')),
+        _to_str(data.get('city')),
+        _to_str(data.get('status')),
+        _to_str(data.get('type')),
+        _to_str(data.get('fax')),
+        _to_str(data.get('phone')),
+        _to_str(data.get('zip_code')),
+        _to_str(data.get('webpage')),
+        _to_str(data.get('country_id')),
+        _to_str(data.get('industry_id')),
+        _to_str(data.get('founded')),
+        _to_str(addr.get('street1')),
+        _to_str(addr.get('street2')),
+        _to_str(addr.get('street3')),
+        _to_str(addr.get('street4'))
+    ]
+    
+    raw_str = '|'.join(components)
+    return hashlib.md5(raw_str.encode('utf-8')).hexdigest()
+
 async def _batch_upsert(db: AsyncSession,model: Any,records: List[dict])->int:
     if not records: return 0
-
     try:
         table = model.__table__
         stmt = mysql_insert(table).values(records)
@@ -113,9 +148,8 @@ async def _batch_upsert(db: AsyncSession,model: Any,records: List[dict])->int:
         
         on_duplicate_stmt = stmt.on_duplicate_key_update(update_dict)
         await db.execute(on_duplicate_stmt)
-             
+
         return len(records)
-        
     except SQLAlchemyError as e:
         logger.error(f'Batch upsert failed: {str(e)}')
         raise e
@@ -138,31 +172,21 @@ def _producer_task(
                     break
                 
                 mapped_batch = [_map_row_to_dict(row) for row in rows]
-                
                 fut = asyncio.run_coroutine_threadsafe(queue.put(mapped_batch),loop)
                 fut.result()
+                
+                del rows
+                del mapped_batch
 
     except Exception as e:
-        exc = HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f'Snowflake Producer Error: {str(e)}'
-        )
-        # error Log
-        log_coro = E_LOGGER.log(exc,error_code=status.HTTP_502_BAD_GATEWAY)
-        future = asyncio.run_coroutine_threadsafe(log_coro,loop)
-        try:
-            future.result(timeout=5)
-        except Exception:
-            pass
+        exc = HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,detail=f'Snowflake Producer Error: {str(e)}')
+        asyncio.run_coroutine_threadsafe(E_LOGGER.log(exc,error_code=status.HTTP_502_BAD_GATEWAY),loop)
         raise exc
     finally:
-        try:
-            asyncio.run_coroutine_threadsafe(queue.put(None),loop).result(timeout=5)
-        except Exception:
-            pass
+        asyncio.run_coroutine_threadsafe(queue.put(None),loop)
 
-async def _consumer_task(db: AsyncSession,model: Any,queue: asyncio.Queue)->int:
-    total_processed = 0
+async def _consumer_task(db: AsyncSession,model: Any,queue: asyncio.Queue)->dict:
+    stats = {'total_processed': 0,'upserted': 0,'skipped': 0}
     batch_count = 0
     
     while True:
@@ -172,28 +196,52 @@ async def _consumer_task(db: AsyncSession,model: Any,queue: asyncio.Queue)->int:
             break
         
         try:
-            # insert
-            count = await _batch_upsert(db,model,batch)
-            await db.commit() 
+            stats['total_processed'] += len(batch)
+            company_ids = [row['company_id'] for row in batch]
             
-            total_processed+=count
+            stmt = select(
+                model.company_id,model.company_name,model.city,model.status,model.type,
+                model.fax,model.phone,model.zip_code,model.webpage,model.country_id,
+                model.industry_id,model.founded,model.addr
+            ).where(model.company_id.in_(company_ids))
+            
+            result = await db.execute(stmt)
+            existing_rows = result.mappings().all()
+            
+            existing_map = {row['company_id']: _compute_hash(row) for row in existing_rows}
+            
+            upsert_batch = []
+            for row in batch:
+                cid = row['company_id']
+                row_hash = _compute_hash(row)
+                
+                if cid not in existing_map or existing_map[cid] != row_hash:
+                    upsert_batch.append(row)
+                else:
+                    stats['skipped']+=1
+            
+            if upsert_batch:
+                await _batch_upsert(db,model,upsert_batch)
+                stats['upserted']+=len(upsert_batch)
+                await db.commit()
+            
+            db.expunge_all()
             batch_count+=1
             
             if batch_count % 10 == 0:
-                logger.info(f'[{model.__tablename__}] Sync progress: {total_processed} rows processed')
+                logger.info(f"[{model.__tablename__}] Progress: {stats['total_processed']} rows | Upserted: {stats['upserted']} | Skipped: {stats['skipped']}")
+                gc.collect()
                 
         except Exception as e:
             await db.rollback()
-            exc = HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail=f'Consumer DB Error: {str(e)}'
-            )
+            exc = HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,detail=f'Consumer DB Error: {str(e)}')
             await E_LOGGER.log(exc,error_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
             raise e
         finally:
+            del batch
             queue.task_done()
 
-    return total_processed
+    return stats
 
 async def _pipeline_process(
     sf_engine: Engine,
@@ -201,17 +249,15 @@ async def _pipeline_process(
     sql: str,
     model: Any,
     chunk_size: int
-)->int:
+)->dict:
     """Producer consumer pipeline"""
-    # queue 限制 5 個 batch
-    queue = asyncio.Queue(maxsize=5)
+    # queue 限制 3 個 batch
+    queue = asyncio.Queue(maxsize=3)
     loop = asyncio.get_running_loop()
     
-    # 使用 executor 執行同步 _producer_task
     producer_future = loop.run_in_executor(
         None,_producer_task,sf_engine,sql,queue,chunk_size,loop
     )
-    
     consumer_future = asyncio.create_task(_consumer_task(db,model,queue))
     
     done,pending = await asyncio.wait(
@@ -230,7 +276,6 @@ async def _pipeline_process(
 async def sync_company_data(sf_engine: Engine,db: AsyncSession)->dict:
     async with AsyncJobTracker('sync_company_profile',session=db):
         start_time = time.perf_counter()
-        
         model = Company
         
         try:
@@ -241,7 +286,7 @@ async def sync_company_data(sf_engine: Engine,db: AsyncSession)->dict:
                 db=db,
                 sql=_CompanyConfig.SQL_ALL_COMPANIES,
                 model=model,
-                chunk_size=20000
+                chunk_size=_CompanyConfig.CHUNK_SIZE
             )
 
             elapsed = round(time.perf_counter()-start_time,3)

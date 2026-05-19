@@ -7,6 +7,7 @@ import time
 from app.schemas.commonResponse import AppResponse
 from app.models.country import Country
 from app.models.company import Company
+from app.models.company_xref import CompanyXref
 from app.models.company_status import CompanyStatus
 from app.models.company_type import CompanyType
 from app.models.simple_industry import SimpleIndustry
@@ -143,6 +144,7 @@ async def get_company_detail(cid: int,db: AsyncSession)->AppResponse:
     stmt = (
         select(
             Company.company_id,
+            CompanyXref.va_cid,
             Company.city,
             Company.company_name,
             CompanyStatus.status_name,
@@ -160,6 +162,7 @@ async def get_company_detail(cid: int,db: AsyncSession)->AppResponse:
             BusinessDescriptionLong.description_zh.label('long_desc_zh')
         )
         .select_from(Company)
+        .join(CompanyXref,Company.company_id==CompanyXref.sp_cid,isouter=True)
         .join(CompanyStatus,Company.status==CompanyStatus.status_id,isouter=True)
         .join(CompanyType,Company.type==CompanyType.type_id,isouter=True)
         .join(SimpleIndustry,Company.industry_id==SimpleIndustry.ind_id,isouter=True)
@@ -181,6 +184,7 @@ async def get_company_detail(cid: int,db: AsyncSession)->AppResponse:
     
     field_map = {
         'id': row.company_id,
+        'va_cid': row.va_cid,
         'c_name': row.company_name,
         'city': row.city,
         'status': row.status_name,
@@ -258,7 +262,7 @@ async def get_product_list(cid: int,db: AsyncSession)->AppResponse:
 async def get_competitor(cid: int,db: AsyncSession)->AppResponse:
     start_time = time.perf_counter()
     
-    try:            
+    try:
         stmt = (
             select(
                 CompanyCompetitor.competitor_id,

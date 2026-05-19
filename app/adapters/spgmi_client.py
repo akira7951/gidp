@@ -37,7 +37,8 @@ class SPGMIClient:
     
     async def _refresh_by_password(self)->str:
         """使用帳密強制刷新 Token"""
-        resp = self.client.get_token()
+        logger.info('[SPGMI] Logging in with username/password...')
+        resp = await self._run_with_timeout(self.client.get_token,self.TIMEOUT)
         
         access = resp.get('access_token') or resp.get('accessToken')
         refresh = resp.get('refresh_token') or resp.get('refreshToken')
@@ -51,14 +52,24 @@ class SPGMIClient:
         if not self._refresh_token:
             return await self._refresh_by_password()
         
-        resp = self.client.get_refresh_token(self._refresh_token)
-        
-        access = resp.get('access_token') or resp.get('accessToken')
-        refresh = resp.get('refresh_token') or resp.get('refreshToken') or self._refresh_token
-        ttl = resp.get('expires_in') or resp.get('expiresIn') or 3600
-        
-        self._store_token(access,refresh,ttl)
-        return self._access_token
+        try:
+            logger.debug('[SPGMI] Refreshing token using Refresh Token...')
+            resp = await self._run_with_timeout(
+                self.client.get_refresh_token,
+                self.TIMEOUT,
+                refresh_token=self._refresh_token
+            )
+            
+            access = resp.get('access_token') or resp.get('accessToken')
+            refresh = resp.get('refresh_token') or resp.get('refreshToken') or self._refresh_token
+            ttl = resp.get('expires_in') or resp.get('expiresIn') or 3600
+            
+            self._store_token(access,refresh,ttl)
+            return self._access_token
+        except Exception as e:
+            logger.warning(f'[SPGMI] Refresh token failed/expired ({e}). Fallback to password login')
+            self._refresh_token = None
+            return await self._refresh_by_password()
     
     async def get_token(self)->str:
         """若 token 過期則刷新"""
@@ -82,14 +93,14 @@ class SPGMIClient:
         await self.get_token()
         
         # sdk method
-        sdk_mathod = getattr(self.client,endpoint,None)
-        if not sdk_mathod:
+        sdk_method = getattr(self.client,endpoint,None)
+        if not sdk_method:
             raise ValueError(f"SDK method '{endpoint}' not found")
         
         for attempt in range(1,self.MAX_RETRY+1):
             try:
                 result = await self._run_with_timeout(
-                    sdk_mathod,
+                    sdk_method,
                     timeout=self.TIMEOUT,
                     **payload
                 )
@@ -100,14 +111,27 @@ class SPGMIClient:
                 return result
             except Exception as e:
                 msg = str(e).lower()
-                logger.warning(f'[SPGMI] Request failed → {endpoint}, attempt={attempt}, error={e}')
+                is_auth_error = (
+                    '401' in msg or 
+                    'unauthorized' in msg or 
+                    'tokenrequest' in msg or 
+                    'expired' in msg
+                )
                 
-                # token 過期
-                if '401' in msg or 'unauthorized' in msg:
-                    await self._refresh_by_refresh_token()
-                    continue
+                if is_auth_error:
+                    logger.warning(f'[SPGMI] Token invalid (Attempt {attempt}/{self.MAX_RETRY}). Error: {e}')
+                    if attempt < self.MAX_RETRY:
+                        logger.info('[SPGMI] Forcing re-login via password for next attempt...')
+                        self._access_token = None
+                        self._refresh_token = None
+                        try:
+                            await self._refresh_by_password()
+                        except Exception as login_err:
+                            logger.error(f'[SPGMI] Re-login failed: {login_err}')
+                            raise
+                        continue
                 
-                if attempt >= self.MAX_RETRY:
-                    raise
+                logger.error(f'[SPGMI] Request failed → {endpoint}, attempt={attempt}, error={e}')
+                if attempt >= self.MAX_RETRY: raise
                 
                 await asyncio.sleep(self.RETRY_INTERVAL)

@@ -1,4 +1,4 @@
-from fastapi import APIRouter,Depends,Query
+from fastapi import APIRouter,Depends,Query,UploadFile,File
 
 from app.adapters.dynamodb import get_dynamodb_client
 from app.adapters.dynamo_client import DynamoDBClient
@@ -61,3 +61,35 @@ async def get_ceo(
     stock_code: str = Query(...,description='Stock code')
 ):
     return await test_service.get_company_profile_and_ceo(stock_code)
+
+@router.get('/test-VA',summary='TEST VA')
+async def get_test_VA():
+    return await test_service.test_va_batch()
+
+@router.post('/test-8',summary='Groq Whisper 語音轉逐字稿')
+async def test_8(
+    file: UploadFile = File(...,description='音訊/影片檔案 (flac,mp3,mp4,m4a,ogg,wav,webm)'),
+    language: str = Query(None,description='語言代碼，例如 zh, en, ja (可選，自動偵測)')
+):
+    file_bytes = await file.read()
+    return await test_service.test_groq_whisper(file_bytes,file.filename,language)
+
+@router.get('/test-9',summary='取得 S3 bucket list')
+async def test_9():
+    return await test_service.get_list_bucket()
+
+@router.post('/test-10',summary='S3 上傳測試')
+async def test_10():
+    return await test_service.upload_file_to_s3()
+
+@router.post('/test-11',summary='S3 刪除測試')
+async def test_11(
+    uuid: str = Query(...,description='UUID')
+):
+    return await test_service.delete_file_from_s3(uuid)
+    
+@router.post('/test-12',summary='S3 讀取測試')
+async def test_12(
+    uuid: str = Query(...,description='UUID')
+):
+    return await test_service.read_file_from_s3(uuid)

@@ -1,16 +1,152 @@
 <header class="d-flex justify-content-between align-items-center mb-4">
     <div class="d-flex align-items-center">
-        <button id="toggleSidebar" class="toggle-btn btn btn-light me-3">
-            <i class="bi bi-list"></i>
+        <button id="toggleSidebar" class="toggle-btn me-3" title="收合選單">
+            <i class="bi bi-list toggle-icon"></i>
         </button>
         <h5 class="brand mb-0">{{ header_title or '' }}</h5>
     </div>
     <div class="d-flex align-items-center">
-        <div class="me-3 text-muted">
-            <i class="bi bi-person-circle"></i> Admin
+        <!-- User Profile Dropdown -->
+        <div class="dropdown me-3">
+            <button id="userProfileDropdownBtn" class="btn btn-user-profile dropdown-toggle"
+                    type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                <div class="user-avatar">
+                    <i class="bi bi-person-circle"></i>
+                </div>
+                <span class="user-name-text">
+                    {{ request.state.user.name if request.state.user is defined and request.state.user.name else 'User' }}
+                </span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end user-profile-dropdown p-0" aria-labelledby="userProfileDropdownBtn">
+                <!-- Profile Header -->
+                <div class="profile-dropdown-header">
+                    <div class="profile-avatar-lg">
+                        <i class="bi bi-person-circle"></i>
+                    </div>
+                    <div class="profile-header-info">
+                        <div class="profile-header-name">
+                            {{ request.state.user.name if request.state.user is defined and request.state.user.name else 'User' }}
+                        </div>
+                        <div class="profile-header-email">
+                            {{ request.state.user.sub if request.state.user is defined and request.state.user.sub else '' }}
+                        </div>
+                    </div>
+                </div>
+                <!-- Profile Details -->
+                <div class="profile-dropdown-body">
+                    <div class="profile-info-row">
+                        <div class="profile-info-label"><i class="bi bi-hash"></i> User ID</div>
+                        <div class="profile-info-value">{{ request.state.user.uid if request.state.user is defined else '-' }}</div>
+                    </div>
+                    <div class="profile-info-row">
+                        <div class="profile-info-label"><i class="bi bi-person"></i> 名稱</div>
+                        <div class="profile-info-value">{{ request.state.user.name if request.state.user is defined and request.state.user.name else '-' }}</div>
+                    </div>
+                    <div class="profile-info-row">
+                        <div class="profile-info-label"><i class="bi bi-envelope"></i> Email</div>
+                        <div class="profile-info-value">{{ request.state.user.sub if request.state.user is defined else '-' }}</div>
+                    </div>
+                    <div class="profile-info-row">
+                        <div class="profile-info-label"><i class="bi bi-shield-lock"></i> 權限</div>
+                        <div class="profile-info-value">
+                            <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ request.state.user.role_name if request.state.user is defined and request.state.user.role_name else 'Role ' ~ (request.state.user.role_id if request.state.user is defined else '-') }}</span>
+                        </div>
+                    </div>
+                </div>
+                <!-- Actions -->
+                <div class="profile-dropdown-footer">
+                    <button id="btnOpenChangePassword" class="btn btn-sm btn-outline-primary w-100 mb-2" type="button"
+                            onclick="document.getElementById('profilePasswordSection').classList.toggle('d-none')">
+                        <i class="bi bi-key"></i> 修改密碼
+                    </button>
+                    <!-- Inline Password Change Form -->
+                    <div id="profilePasswordSection" class="d-none mt-2">
+                        <div class="password-change-form">
+                            <div class="mb-2">
+                                <input type="password" id="currentPassword" class="form-control form-control-sm" placeholder="目前密碼" autocomplete="current-password">
+                            </div>
+                            <div class="mb-2">
+                                <input type="password" id="newPassword" class="form-control form-control-sm" placeholder="新密碼 (8-20字元，含英文與數字)" autocomplete="new-password">
+                            </div>
+                            <div class="mb-2">
+                                <input type="password" id="confirmPassword" class="form-control form-control-sm" placeholder="確認新密碼" autocomplete="new-password">
+                            </div>
+                            <div id="passwordChangeMsg" class="small mb-2" style="display:none;"></div>
+                            <button id="btnSubmitPassword" class="btn btn-sm btn-primary w-100" type="button" onclick="submitPasswordChange()">
+                                <i class="bi bi-check-lg"></i> 確認修改
+                            </button>
+                        </div>
+                    </div>
+                    <hr class="my-2">
+                    <button class="btn btn-sm btn-outline-danger w-100" onclick="location.href='/login/logout'">
+                        <i class="bi bi-box-arrow-right"></i> 登出
+                    </button>
+                </div>
+            </div>
         </div>
-        <button onclick="location.href='/login/logout'" class="btn btn-outline-danger btn-sm">
-            <i class="bi bi-box-arrow-right"></i> Logout
-        </button>
     </div>
 </header>
+
+<script>
+async function submitPasswordChange() {
+    const currentPw = document.getElementById('currentPassword').value.trim();
+    const newPw = document.getElementById('newPassword').value.trim();
+    const confirmPw = document.getElementById('confirmPassword').value.trim();
+    const msgEl = document.getElementById('passwordChangeMsg');
+    const btn = document.getElementById('btnSubmitPassword');
+
+    // client-side validation
+    if (!currentPw || !newPw || !confirmPw) {
+        showPwMsg('請填寫所有欄位','danger'); return;
+    }
+    if (newPw.length < 8 || newPw.length > 20) {
+        showPwMsg('新密碼長度需 8-20 字元','danger'); return;
+    }
+    if (!/[A-Za-z]/.test(newPw) || !/\d/.test(newPw)) {
+        showPwMsg('新密碼需包含英文與數字','danger'); return;
+    }
+    if (newPw !== confirmPw) {
+        showPwMsg('新密碼與確認密碼不一致','danger'); return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 處理中...';
+
+    try {
+        const res = await fetch('/profile/password', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                current_password: currentPw,
+                new_password: newPw,
+                confirm_password: confirmPw
+            })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            showPwMsg(data.message || '密碼修改成功','success');
+            document.getElementById('currentPassword').value = '';
+            document.getElementById('newPassword').value = '';
+            document.getElementById('confirmPassword').value = '';
+            setTimeout(() => {
+                document.getElementById('profilePasswordSection').classList.add('d-none');
+                msgEl.style.display = 'none';
+            }, 2000);
+        } else {
+            showPwMsg(data.detail || '修改失敗','danger');
+        }
+    } catch (err) {
+        showPwMsg('網路錯誤，請稍後再試','danger');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-check-lg"></i> 確認修改';
+    }
+}
+
+function showPwMsg(text, type) {
+    const el = document.getElementById('passwordChangeMsg');
+    el.style.display = 'block';
+    el.className = `small mb-2 text-${type}`;
+    el.textContent = text;
+}
+</script>

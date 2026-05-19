@@ -9,6 +9,7 @@ pydantic==2.11.5
 pydantic-settings==2.9.1
 email-validator
 python-dotenv==1.1.1
+openpyxl==3.1.5
 
 # --- Authentication & Security ---
 passlib==1.7.4
@@ -38,6 +39,7 @@ aioboto3==15.4.0
 
 # --- AI & Data Science ---
 google-generativeai==0.8.6
+google-genai>=1.0.0
 pandas==2.2.3
 numpy==2.3.0
 scikit-learn==1.7.2
@@ -47,6 +49,13 @@ beautifulsoup4==4.13.4
 html5lib==1.1
 tenacity==9.1.2
 pytz==2025.2
+yt-dlp[default]
 
 # --- Development & Debugging ---
 IPython==8.30
+psutil==7.0.0
+
+# --- Finance & Visualization ---
+yfinance==0.2.52
+mplfinance==0.12.10b0
+matplotlib==3.10.0

@@ -5,6 +5,7 @@
 {% block extra_css %}{% endblock %}
 
 {% block content %}
+{% set permissions = request.state.permissions if request.state.permissions is defined else [] %}
 <div class="card shadow-sm border-0 mt-4">
     <div class="card-header bg-white fw-semibold">
         API Update Management
@@ -32,9 +33,13 @@
                     <td>{{ sk.description }}</td>
                     <td>{{ sk.upd_time }}</td>
                     <td>
+                        {% if 'data_update.trigger' in permissions %}
                         <button type="button" class="btn btn-success btn-sm">
                             <i class="bi bi-lightning-fill me-1"></i> Trigger
                         </button>
+                        {% else %}
+                        <span class="text-muted small">-</span>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}

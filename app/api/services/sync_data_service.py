@@ -308,6 +308,7 @@ async def sync_tickers(sf_engine: Engine,db: AsyncSession):
         update_buffer = []
 
         processed_business_keys_in_this_run = set()
+        sf_trading_item_ids = set()
 
         with sf_engine.connect() as conn:
             result_proxy = conn.execution_options(stream_results=True).execute(query)
@@ -319,6 +320,7 @@ async def sync_tickers(sf_engine: Engine,db: AsyncSession):
                 
                 for row in batch_rows:
                     source_id = row['trading_item_id']
+                    sf_trading_item_ids.add(source_id)
 
                     # create business unique key
                     business_key = (row['company_id'],row['ticker_symbol'],row['exchange_symbol'])
@@ -380,11 +382,28 @@ async def sync_tickers(sf_engine: Engine,db: AsyncSession):
             await _batch_execute(db,update_buffer,is_update=True)
             total_updated+=len(update_buffer)
 
+        # 刪除 Snowflake 已不存在的本地資料
+        total_deleted = 0
+        delete_ids = [
+            info['id'] for tid,info in existing_map_by_id.items()
+            if tid not in sf_trading_item_ids
+        ]
+
+        if delete_ids:
+            for i in range(0,len(delete_ids),MYSQL_BATCH_SIZE):
+                batch = delete_ids[i:i+MYSQL_BATCH_SIZE]
+                await db.execute(
+                    text('DELETE FROM tickers WHERE id IN :ids'),
+                    {'ids': tuple(batch)}
+                )
+                await db.commit()
+                total_deleted+=len(batch)
+
         elapsed = round(time.perf_counter()-start_time,3)
 
         return {
             'success': True,
-            'message': f'Sync completed. Inserted: {total_inserted}, Updated: {total_updated}, Skipped: {total_skipped}',
+            'message': f'Sync completed. Inserted: {total_inserted}, Updated: {total_updated}, Skipped: {total_skipped}, Deleted: {total_deleted}',
             'elapsed_seconds': elapsed
         }
 

@@ -4,7 +4,7 @@ body {
     margin: 0;
 }
 
-/* Sidebar */
+/* ── Sidebar ── */
 .sidebar {
     width: 240px;
     height: 100vh;
@@ -15,16 +15,60 @@ body {
     color: #212529;
     border-right: 1px solid #dee2e6;
     z-index: 1000;
-    transition: width 0.3s ease;
+    transition: width 0.3s cubic-bezier(.4,0,.2,1);
     overflow-x: hidden;
 }
 
 /* 收合 sidebar */
 .sidebar.collapsed {
     width: 60px;
+    overflow: visible;
 }
 
-/* Sidebar nav link */
+/* ── Sidebar Brand (Logo) ── */
+.sidebar-brand {
+    height: 69px;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    border-bottom: 1px solid #dee2e6;
+    overflow: hidden;
+}
+.sidebar-logo {
+    height: 30px;
+    width: auto;
+    object-fit: contain;
+    transition: opacity 0.2s;
+}
+.sidebar-logo-mini {
+    height: 28px;
+    width: 28px;
+    object-fit: contain;
+    display: none;
+}
+.sidebar-brand-text {
+    font-weight: 700;
+    font-size: 1.1rem;
+    color: #495057;
+    margin-left: 10px;
+    white-space: nowrap;
+    transition: opacity 0.2s;
+}
+.sidebar.collapsed .sidebar-brand {
+    padding: 0;
+    justify-content: center;
+}
+.sidebar.collapsed .sidebar-logo {
+    display: none;
+}
+.sidebar.collapsed .sidebar-logo-mini {
+    display: block;
+}
+.sidebar.collapsed .sidebar-brand-text {
+    display: none;
+}
+
+/* ── Sidebar nav link ── */
 .sidebar .nav-link {
     display: flex;
     align-items: center;
@@ -33,91 +77,177 @@ body {
     border-radius: 6px;
     color: #495057;
     transition: all 0.2s ease;
+    white-space: nowrap;
+    position: relative;
 }
 
-/* Icon margin */
+/* Icon */
 .sidebar .nav-link i {
-    justify-content: center;
-    position: relative;
+    min-width: 20px;
+    text-align: center;
+    flex-shrink: 0;
 }
 
 /* 收合時文字隱藏 */
 .sidebar.collapsed .nav-link span {
-    display: none;
+    opacity: 0;
+    width: 0;
+    overflow: hidden;
+    transition: opacity 0.2s;
 }
 
-.sidebar.collapsed .nav-link:hover::after {
+/* 收合 tooltip (僅限有 title 的連結) */
+.sidebar.collapsed > nav > a.nav-link[title]:not([title=""]):hover::after {
     content: attr(title);
     position: absolute;
-    left: 70px;
+    left: 52px;
+    top: 50%;
+    transform: translateY(-50%);
     background: #fff;
     color: #212529;
-    border: 1px solid #dee2e6;
-    border-radius: 4px;
-    padding: 4px 8px;
+    border: 1px solid #e9ecef;
+    border-radius: 6px;
+    padding: 5px 12px;
     white-space: nowrap;
-    font-size: 0.9rem;
+    font-size: 0.82rem;
     z-index: 2000;
-}
-
-/* Sidebar 標題區對齊 Header */
-.sidebar .p-3.border-bottom {
-    height: 69px; /* 與 header 高度一致 */
-    display: flex;
-    align-items: center;
-    padding: 0 20px; /* 與 header padding 對齊 */
-    border-bottom: 1px solid #dee2e6;
+    box-shadow: 0 4px 12px rgba(0,0,0,.08);
+    pointer-events: none;
 }
 
 /* hover */
 .sidebar .nav-link:hover {
-    background-color: #adb5bd;
+    background-color: #e9ecef;
     color: #212529;
 }
+.sidebar .nav-link:active {
+    background-color: #dee2e6;
+}
 
-/* 子選單 */
-.sidebar .collapse .nav-link {
-    padding-left: 30px;
+/* Chevron 旋轉 (子選單展開) */
+.sidebar .nav-link[aria-expanded="true"] .bi-chevron-down {
+    transform: rotate(180deg);
 }
-.sidebar.collapsed .collapse .nav-link {
-    padding-left: 16px;
+.sidebar .bi-chevron-down {
+    transition: transform 0.25s ease;
 }
-.sidebar.collapsed .collapse .nav-link span {
+.sidebar.collapsed .nav-chevron {
     display: none;
 }
 
-/* Main content */
+/* ── 子選單 (展開狀態) ── */
+.sidebar .collapse .nav-link {
+    padding-left: 30px;
+}
+
+/* ── 收合後的 Flyout 子選單 ── */
+.sidebar.collapsed .nav-item {
+    position: relative;
+}
+
+/* 收合時：停用 Bootstrap collapse，改用 hover flyout */
+.sidebar.collapsed .nav-item .collapse {
+    display: none !important;
+    position: absolute;
+    left: 60px;
+    top: 0;
+    width: 200px;
+    background: #fff;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 6px 0;
+    box-shadow: 0 6px 20px rgba(0,0,0,.1);
+    z-index: 2001;
+}
+
+.sidebar.collapsed .nav-item:hover .collapse {
+    display: block !important;
+}
+
+.sidebar.collapsed .nav-item .collapse .nav-link {
+    padding: 8px 16px;
+    color: #495057;
+    border-radius: 0;
+}
+.sidebar.collapsed .nav-item .collapse .nav-link span {
+    opacity: 1;
+    width: auto;
+    overflow: visible;
+}
+.sidebar.collapsed .nav-item .collapse .nav-link:hover {
+    background-color: #f0f2f4;
+}
+.sidebar.collapsed .nav-item .collapse .nav-link:first-child {
+    border-radius: 8px 8px 0 0;
+}
+.sidebar.collapsed .nav-item .collapse .nav-link:last-child {
+    border-radius: 0 0 8px 8px;
+}
+
+/* ── Main content ── */
 .main-content {
     margin-left: 240px;
-    transition: margin-left 0.3s ease;
+    transition: margin-left 0.3s cubic-bezier(.4,0,.2,1);
 }
 .sidebar.collapsed ~ .main-content,
 .main-content.sidebar-collapsed {
     margin-left: 60px;
 }
 
-/* Header */
+/* ── Header (Sticky) ── */
 header {
+    height: 69px;
     background-color: #fff;
     border-bottom: 1px solid #dee2e6;
-    padding: 10px 20px;
+    padding: 0 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    box-sizing: border-box;
+    position: sticky;
+    top: 0;
+    z-index: 999;
 }
 .brand {
     font-weight: 600;
     color: #212529;
 }
+
+/* ── Toggle Button ── */
 .toggle-btn {
+    width: 38px;
+    height: 38px;
     border: none;
-    background: none;
-    font-size: 1.5rem;
-    color: #495057;
+    background: transparent;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
+    transition: background-color 0.2s, transform 0.15s;
+    color: #6c757d;
+    font-size: 1.3rem;
+    padding: 0;
+}
+.toggle-btn:hover {
+    background-color: #e9ecef;
+    color: #495057;
+}
+.toggle-btn:active {
+    background-color: #dee2e6;
+    transform: scale(0.92);
 }
 
-/* RWD */
+/* Icon 旋轉動畫 */
+.toggle-icon {
+    transition: transform 0.3s cubic-bezier(.4,0,.2,1);
+    display: inline-block;
+}
+.toggle-btn.active .toggle-icon {
+    transform: rotate(90deg);
+}
+
+/* ── RWD ── */
 @media (max-width: 992px) {
     .sidebar {
         transform: translateX(-100%);
@@ -128,4 +258,147 @@ header {
     .main-content {
         margin-left: 0;
     }
+}
+
+/* ── User Profile Dropdown ── */
+.btn-user-profile {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border: 1px solid #e0e3e7;
+    border-radius: 10px;
+    background: #fff;
+    color: #495057;
+    font-size: 0.88rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 3px rgba(0,0,0,.04);
+}
+.btn-user-profile:hover {
+    background: #f0f2f5;
+    border-color: #c8cdd3;
+    color: #212529;
+    box-shadow: 0 2px 8px rgba(0,0,0,.08);
+}
+.btn-user-profile:focus {
+    box-shadow: 0 0 0 3px rgba(108,117,125,.12);
+    border-color: #adb5bd;
+}
+.btn-user-profile .user-avatar {
+    font-size: 1.25rem;
+    color: #6c757d;
+    line-height: 1;
+}
+.btn-user-profile .user-name-text {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Dropdown card */
+.user-profile-dropdown {
+    min-width: 300px;
+    border: 1px solid #e0e3e7;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0,0,0,.12);
+    overflow: hidden;
+    animation: profileDropIn 0.2s ease-out;
+}
+@keyframes profileDropIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Profile Header */
+.profile-dropdown-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 20px 18px;
+    background: #f8f9fa;
+    color: #212529;
+    border-bottom: 1px solid #dee2e6;
+}
+.profile-avatar-lg {
+    font-size: 2.4rem;
+    line-height: 1;
+    color: #6c757d;
+}
+.profile-header-info {
+    flex: 1;
+    min-width: 0;
+}
+.profile-header-name {
+    font-weight: 600;
+    font-size: 1.05rem;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.profile-header-email {
+    font-size: 0.78rem;
+    color: #6c757d;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Profile Body */
+.profile-dropdown-body {
+    padding: 12px 18px;
+    border-bottom: 1px solid #f0f1f3;
+}
+.profile-info-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    font-size: 0.84rem;
+}
+.profile-info-row + .profile-info-row {
+    border-top: 1px solid #f5f5f5;
+}
+.profile-info-label {
+    color: #6c757d;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.profile-info-label i {
+    font-size: 0.9rem;
+    width: 16px;
+    text-align: center;
+}
+.profile-info-value {
+    font-weight: 500;
+    color: #212529;
+    text-align: right;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Profile Footer */
+.profile-dropdown-footer {
+    padding: 12px 18px 14px;
+}
+
+/* Password Change Form */
+.password-change-form {
+    background: #f8f9fb;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    padding: 12px;
+}
+.password-change-form .form-control {
+    font-size: 0.82rem;
+    border-radius: 6px;
+}
+.password-change-form .form-control:focus {
+    border-color: #adb5bd;
+    box-shadow: 0 0 0 3px rgba(108,117,125,.1);
 }

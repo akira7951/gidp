@@ -13,7 +13,8 @@ class MnemonicConstants:
         "IQ_VOLUME",
         "IQ_OPENPRICE",
         "IQ_HIGHPRICE",
-        "IQ_LOWPRICE"
+        "IQ_LOWPRICE",
+        "IQ_VWAP"
     ]
     dividend_info_pit_mnemonics = [
         "IQ_DIV_SHARE",

@@ -1,4 +1,4 @@
-import logging,signal
+import logging,signal,os
 from rq import Worker,Queue,Connection
 from app.adapters.redis_client import RedisClient
 
@@ -25,11 +25,14 @@ signal.signal(signal.SIGINT,graceful_shutdown)
 def main():
     redis_conn = RedisClient.get_sync()
 
+    max_jobs = int(os.getenv('WORKER_MAX_JOBS'),10)
+    
     with Connection(redis_conn):
         worker = Worker([Queue(name,connection=redis_conn) for name in listen])
-        logger.info(f'Starting RQ Worker, listening queues: {listen}')
+        logger.info(f'Starting RQ Worker, listening queues: {listen} | Max Jobs before restart: {max_jobs}')
         worker.work(
-            logging_level='INFO'
+            logging_level='INFO',
+            max_jobs=max_jobs
         )
 
 if __name__ == '__main__':

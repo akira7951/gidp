@@ -1,6 +1,7 @@
 from fastapi import status,HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select,func
+from sqlalchemy.orm import aliased
 import time,json,asyncio
 
 from app.core.database import AsyncSessionLocal
@@ -10,8 +11,12 @@ from app.models.corporate_events import CorporateEvents
 from app.models.corporate_future_events import CorporateFutureEvents
 from app.models.company_products import CompanyProduct
 from app.models.company_competitors import CompanyCompetitor
+from app.models.tickers import Tickers
 from app.models.company import Company
 from app.models.country import Country
+from app.models.company_status import CompanyStatus
+from app.models.company_type import CompanyType
+from app.models.simple_industry import SimpleIndustry
 from app.utils.error_logger import ErrorLogger
 from app.utils.ai_gemini import AIGemini
 from app.utils.time import TimeService
@@ -22,6 +27,61 @@ EVENT_MODEL = {
     'historical': CorporateEvents,
     'upcoming': CorporateFutureEvents
 }
+
+# 公司概況
+async def company_basic_info(cid: int,db: AsyncSession):
+    start_time = time.perf_counter()
+    
+    try:
+        query = (
+            select(
+                Company.company_id,
+                Company.company_name,
+                Tickers.ticker_symbol,
+                Tickers.exchange_symbol,
+                Company.city,
+                CompanyStatus.status_name,
+                CompanyType.type_name,
+                Company.fax,
+                Company.phone,
+                Company.zip_code,
+                Company.addr,
+                Company.founded,
+                SimpleIndustry.ind_desc,
+                Country.name_en,
+                Country.name_zh
+            )
+            .outerjoin(CompanyStatus,Company.status==CompanyStatus.status_id)
+            .outerjoin(CompanyType,Company.type==CompanyType.type_id)
+            .outerjoin(SimpleIndustry,Company.industry_id==SimpleIndustry.ind_id)
+            .outerjoin(Country,Company.country_id==Country.country_id)
+            .outerjoin(Tickers,Company.company_id==Tickers.company_id)
+            .where(
+                Company.company_id==cid,
+                Company.country_id==Tickers.country_id
+            )
+        )
+        
+        result = await db.execute(query)
+        row = result.one_or_none()
+        
+        if not row:
+            exc = HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f'No company found for company_id={cid}'
+            )
+            await E_LOGGER.log_and_raise(exc,error_code=status.HTTP_404_NOT_FOUND)
+        
+        return {
+            'success': True,
+            'message': 'Company basic info retrieved successfully',
+            'elapsed_seconds': round(time.perf_counter()-start_time,3),
+            'data': dict(row._mapping)
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        await E_LOGGER.log_and_raise(e,error_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 # 公司長短介紹 - 支援中英文
 async def company_description_translate(cid: int,lang: str,db: AsyncSession):
@@ -261,7 +321,7 @@ async def corporate_events(cid: int,event_type: str,db: AsyncSession):
             'success': True,
             'message': f'Events retrieved successfully (type={event_type})',
             'elapsed_seconds': round(time.perf_counter()-start_time,3),
-            'data': {'event': events}
+            'data': events
         }
     except HTTPException:
         raise
@@ -309,30 +369,58 @@ async def company_products(cid: int,db: AsyncSession):
         await E_LOGGER.log_and_raise(e,error_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 # 企業競爭者
-async def get_company_competitors(cid: int,db: AsyncSession):
+async def get_company_competitors(cid: int,ticker_only: bool,db: AsyncSession):
     start_time = time.perf_counter()
     
     try:
+        # 取每個 competitor 在其主要國家中 id 最小的那筆 ticker，避免一對多導致重複
+        TickerMin = aliased(Tickers)
+        ticker_min_subq = (
+            select(func.min(TickerMin.id))
+            .where(
+                TickerMin.company_id==Company.company_id,
+                TickerMin.country_id==Company.country_id
+            )
+            .correlate(Company)
+            .scalar_subquery()
+        )
+
         query = (
             select(
                 Company.company_id,
                 Company.company_name,
-                Country.name_zh,
-                Country.name_en
+                Country.iso_alpha3,
+                SimpleIndustry.ind_desc,
+                Tickers.ticker_symbol,
+                Tickers.exchange_symbol
             )
-            .join(CompanyCompetitor,CompanyCompetitor.competitor_id==Company.company_id)
-            .join(Country,Company.country_id==Country.country_id,isouter=True)
-            .where(CompanyCompetitor.company_id==cid)
+            .select_from(CompanyCompetitor)
+            .outerjoin(Company,CompanyCompetitor.competitor_id==Company.company_id)
+            .outerjoin(Country,Company.country_id==Country.country_id)
+            .outerjoin(SimpleIndustry,Company.industry_id==SimpleIndustry.ind_id)
+            .outerjoin(Tickers,Tickers.id==ticker_min_subq)
+            .where(
+                CompanyCompetitor.company_id==cid,
+                Country.iso_alpha3.is_not(None)
+            )
+            .order_by(Company.company_name.asc())
         )
+
+        # ticker_only=True 時，剔除沒有 ticker 的資料
+        if ticker_only:
+            query = query.where(
+                Tickers.ticker_symbol.is_not(None),
+                Tickers.exchange_symbol.is_not(None)
+            )
         
         result = await db.execute(query)
         competitors = [dict(row) for row in result.mappings().all()]
         
         return {
             'success': True,
-            'message': 'Competitors retrieved successfully',
+            'message': f'Competitors retrieved successfully, total: {len(competitors)}',
             'elapsed_seconds': round(time.perf_counter()-start_time,3),
-            'data': {'competitors': competitors}
+            'data': competitors
         }
     except HTTPException:
         raise

@@ -1,114 +1,42 @@
 version: '3.9'
 
 services:
+  # YouTube PO Token Server (required for yt-dlp)
+  pot-server:
+    image: brainicism/bgutil-ytdlp-pot-provider:latest
+    container_name: ua-pot-server
+    init: true
+    restart: unless-stopped
+
   app:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: ua-gidp
+    privileged: true
     ports:
       - "9080:9080"
     env_file:
       - .env
     environment:
       - TZ=Asia/Taipei
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      - worker1
-      - worker2
-      - worker3
-      - worker4
+      - pot-server
     restart: unless-stopped
 
-  # RQ Worker 1
-  worker1:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: ua-rq-worker1
-    hostname: rq-worker1
-    env_file:
-      - .env
+  # DynamoDB Admin UI (localhost only - access via SSH tunnel)
+  dynamodb-admin:
+    image: aaronshaf/dynamodb-admin:latest
+    container_name: ua-dynamodb-admin
     environment:
-      - TZ=Asia/Taipei
-      - PYTHONUNBUFFERED=1
-    command: >
-      sh -c "
-      ln -snf /usr/share/zoneinfo/$${TZ} /etc/localtime &&
-      echo $${TZ} > /etc/timezone &&
-      python -m app.workers.worker
-      "
-    restart: unless-stopped
-
-  # RQ Worker 2
-  worker2:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: ua-rq-worker2
-    hostname: rq-worker2
-    env_file:
-      - .env
-    environment:
-      - TZ=Asia/Taipei
-      - PYTHONUNBUFFERED=1
-    command: >
-      sh -c "
-      ln -snf /usr/share/zoneinfo/$${TZ} /etc/localtime &&
-      echo $${TZ} > /etc/timezone &&
-      python -m app.workers.worker
-      "
-    restart: unless-stopped
-
-  # RQ Worker 3
-  worker3:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: ua-rq-worker3
-    hostname: rq-worker3
-    env_file:
-      - .env
-    environment:
-      - TZ=Asia/Taipei
-      - PYTHONUNBUFFERED=1
-    command: >
-      sh -c "
-      ln -snf /usr/share/zoneinfo/$${TZ} /etc/localtime &&
-      echo $${TZ} > /etc/timezone &&
-      python -m app.workers.worker
-      "
-    restart: unless-stopped
-
-  # RQ Worker 4
-  worker4:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: ua-rq-worker4
-    hostname: rq-worker4
-    env_file:
-      - .env
-    environment:
-      - TZ=Asia/Taipei
-      - PYTHONUNBUFFERED=1
-    command: >
-      sh -c "
-      ln -snf /usr/share/zoneinfo/$${TZ} /etc/localtime &&
-      echo $${TZ} > /etc/timezone &&
-      python -m app.workers.worker
-      "
-    restart: unless-stopped
-
-  # RQ Dashboard
-  rq-dashboard:
-    image: eoranged/rq-dashboard:latest
-    container_name: ua-rq-dashboard
-    environment:
-      - RQ_DASHBOARD_REDIS_URL=redis://:${REDIS_PASSWORD}@${REDIS_HOST}:${REDIS_PORT}/${REDIS_DB}
-      - RQ_DASHBOARD_WEB_UI=True
-      - RQ_DASHBOARD_WORKERS=True
-      - RQ_DASHBOARD_USERNAME=${RQ_DASHBOARD_USERNAME}
-      - RQ_DASHBOARD_PASSWORD=${RQ_DASHBOARD_PASSWORD}
+      - HOST=0.0.0.0
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - AWS_REGION=${AWS_REGION}
+      - DYNAMO_ENDPOINT=${DYNAMO_ENDPOINT}
     ports:
-      - "5555:9181"
+      - "127.0.0.1:8001:8001"
+    command: ["node", "dist/dynamodb-admin.js", "--skip-default-credentials"]
     restart: unless-stopped

@@ -73,7 +73,7 @@ app/
  │
  ├── models/ # orm models
  │
- ├── schemas/ # pydantic schemas
+ ├── scheduler/
  │   ├── __init__.py # 匯出 init_scheduler, shutdown_scheduler
  │   ├── wrappers.py # 定義任務執行器 (Runner)：負責處理 DB/Snowflake 連線管理
  │   ├── jobs.py # 定義任務清單 (Config)：負責設定 時間、函式、任務類型

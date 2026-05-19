@@ -38,12 +38,23 @@
         color: #6c757d;
         font-size: 0.9rem;
     }
+    .modal-header {
+        background-color: #dbe0e3;
+        color: #6c757d;
+    }
+    .form-control[readonly] {
+        background-color: #e9ecef;
+        cursor: not-allowed;
+    }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="container-fluid py-4">
 
+    {% set permissions = request.state.permissions if request.state.permissions is defined else [] %}
+
+    {% if 'user_management.create' in permissions %}
     <div class="row">
         <div class="col-12">
             <div class="card">
@@ -63,36 +74,30 @@
                                 <label for="username" class="form-label">使用者名稱 <span class="text-danger">*</span></label>
                                 <input type="text" class="form-control bg-light border-0" id="username" name="username" placeholder="請輸入使用者名稱" autocomplete="new-username-field" required>
                             </div>
-                        
+
                             <div class="col-md-6">
                                 <label for="password" class="form-label">使用者密碼 <span class="text-danger">*</span></label>
                                 <div class="input-group">
-                                    <input type="text" 
-                                           class="form-control bg-light border-0"
-                                           id="password" 
-                                           name="password" 
-                                           placeholder="點擊右側產生或手動輸入"
-                                           autocomplete="new-password"
-                                           readonly onfocus="this.removeAttribute('readonly');" 
-                                           required>
-
+                                    <input type="text" class="form-control bg-light border-0" id="password" name="
+                                        password" placeholder="點擊右側產生或手動輸入" autocomplete="new-password" readonly
+                                        onfocus="this.removeAttribute('readonly');" required>
                                     <button class="btn btn-outline-secondary" type="button" id="btnGeneratePass">
                                         <i class="bi bi-magic me-1"></i>產生
                                     </button>
                                 </div>
                             </div>
-                        
+
                             <div class="col-md-6">
-                                <label for="role" class="form-label">權限 (尚未啟用)</label>
-                                <select class="form-select bg-light border-0 text-secondary" id="role" name="role" disabled>
-                                    <option value="">請選擇權限</option>
-                                    <option value="1">一般使用者 (User)</option>
-                                    <option value="2">編輯 (Editor)</option>
-                                    <option value="0">系統管理員 (Admin)</option>
+                                <label for="role" class="form-label">權限 <span class="text-danger">*</span></label>
+                                <select class="form-select bg-light border-0" id="role" name="role" required>
+                                    <option value="" disabled selected>請選擇權限</option>
+                                    {% for role in roles %}
+                                    <option value={{ role.role_id }}>{{ role.role_name }}</option>
+                                    {% endfor %}
                                 </select>
                             </div>
                         </div>
-                    
+
                         <div class="mt-4 text-end">
                             <button type="reset" class="btn btn-sm btn-outline-secondary me-2">重設</button>
                             <button type="submit" class="btn btn-sm btn-light-gray px-4">建立帳號</button>
@@ -102,6 +107,7 @@
             </div>
         </div>
     </div>
+    {% endif %}
 
     <div class="row">
         <div class="col-12">
@@ -121,7 +127,9 @@
                                     <th style="width: 5% ">狀態</th>
                                     <th style="width: 10% ">最後登入</th>
                                     <th style="width: 10% ">建立時間</th>
+                                    {% if 'user_management.edit' in permissions or 'user_management.delete' in permissions %}
                                     <th style="width: 6%">操作</th>
+                                    {% endif %}
                                 </tr>
                             </thead>
                             <tbody>
@@ -130,20 +138,12 @@
                                     <td class="text-muted">{{ user.id }}</td>
                                     <td class="fw-bold text-secondary">{{ user.name }}</td>
                                     <td class="text-muted">{{ user.email }}</td>
-                                    <td>
-                                        {% if user.role_id == 1 %}
-                                            <span class="badge bg-secondary bg-opacity-75">系統管理員</span>
-                                        {% elif user.role_id == 2 %}
-                                            <span class="badge bg-info bg-opacity-75 text-dark">編輯</span>
-                                        {% else %}
-                                            <span class="badge bg-light text-secondary border">-</span>
-                                        {% endif %}
-                                    </td>
+                                    <td><span class="badge bg-light text-secondary border">{{ user.role_name }}</span></td>
                                     <td>
                                         {% if user.is_active == 1 %}
-                                            <span class="badge bg-success bg-opacity-50 text-success-emphasis border border-success border-opacity-25">啟用</span>
+                                        <span class="badge bg-success bg-opacity-50 text-success-emphasis border border-success border-opacity-25">啟用</span>
                                         {% else %}
-                                            <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25">停用</span>
+                                        <span class="badge bg-secondary bg-opacity-25 text-secondary border border-secondary border-opacity-25">停用</span>
                                         {% endif %}
                                     </td>
                                     <td class="text-muted small">
@@ -153,14 +153,25 @@
                                         {{ user.created_at.strftime('%Y-%m-%d %H:%S:%M') if user.created_at else '-' }}
                                     </td>
                                     <td>
+                                        {% if 'user_management.edit' in permissions or 'user_management.delete' in permissions %}
                                         <div class="btn-group btn-group-sm">
-                                            <button class="btn btn-outline-secondary border-0 btn-edit" data-id="{{ user.id }}">
+                                            {% if 'user_management.edit' in permissions %}
+                                            <button class="btn btn-outline-secondary border-0 btn-edit"
+                                                data-id="{{ user.id }}"
+                                                data-name="{{ user.name }}"
+                                                data-email="{{ user.email }}"
+                                                data-role-id="{{ user.role_id if user.role_id else '' }}"
+                                                data-is-active="{{ user.is_active }}">
                                                 <i class="bi bi-pencil-square"></i>
                                             </button>
+                                            {% endif %}
+                                            {% if 'user_management.delete' in permissions %}
                                             <button class="btn btn-outline-secondary border-0 btn-delete" data-id="{{ user.id }}">
                                                 <i class="bi bi-trash"></i>
                                             </button>
+                                            {% endif %}
                                         </div>
+                                        {% endif %}
                                     </td>
                                 </tr>
                                 {% else %}
@@ -179,8 +190,68 @@
     </div>
 
 </div>
+
+<!-- 編輯使用者 Modal -->
+<div class="modal fade" id="editUserModal" tabindex="-1" aria-labelledby="editUserModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="editUserModalLabel">
+                    <i class="bi bi-pencil-square me-2"></i>編輯使用者
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editUserForm">
+                    <input type="hidden" id="editUserId">
+
+                    <div class="mb-3">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-control" id="editEmail" readonly>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="editUsername" class="form-label">使用者名稱 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control bg-light border-0" id="editUsername" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="editRole" class="form-label">權限 <span class="text-danger">*</span></label>
+                        <select class="form-select bg-light border-0" id="editRole" required>
+                            {% for role in roles %}
+                            <option value="{{ role.role_id }}">{{ role.role_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="editPassword" class="form-label">密碼 <small class="text-muted">(留空則不修改)</small></label>
+                        <div class="input-group">
+                            <input type="text" class="form-control bg-light border-0" id="editPassword" placeholder="留空則不修改密碼" autocomplete="new-password">
+                            <button class="btn btn-outline-secondary" type="button" id="btnEditGeneratePass">
+                                <i class="bi bi-magic me-1"></i>產生
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="editStatus" class="form-label">狀態 <span class="text-danger">*</span></label>
+                        <select class="form-select bg-light border-0" id="editStatus" required>
+                            <option value="1">啟用</option>
+                            <option value="0">停用</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-sm btn-light-gray px-4" id="btnSaveEdit">儲存變更</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
-    <script src="/static/js/users.js"></script>
+<script src="/static/js/users.js"></script>
 {% endblock %}

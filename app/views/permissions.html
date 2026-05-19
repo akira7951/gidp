@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+
+{% block title %} 權限設定 {% endblock %}
+
+{% block extra_css %}
+<style>
+    body { color: #8597a8; }
+    .card { border: 1px solid #e9ecef; box-shadow: 0 2px 6px rgba(0,0,0,0.04); margin-bottom: 30px; background-color: #fff; }
+    .card-header { background-color: #dbe0e3; color: #6c757d; font-weight: 600; padding: 15px 20px; border-bottom: 1px solid #e9ecef; }
+    .role-selector { max-width: 300px; }
+    .permission-module { border: 1px solid #e9ecef; border-radius: 8px; margin-bottom: 12px; overflow: hidden; }
+    .module-header { background-color: #f8f9fa; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e9ecef; }
+    .module-header .module-name { font-weight: 600; color: #495057; font-size: 0.95rem; }
+    .module-header .module-key { font-size: 0.7rem; color: #adb5bd; font-family: monospace; margin-left: 8px; }
+    .action-row { padding: 10px 20px 10px 52px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f3f5; transition: background-color 0.3s; }
+    .action-row .action-name { color: #6c757d; font-size: 0.9rem; }
+    .action-row .action-key { font-size: 0.65rem; color: #ced4da; font-family: monospace; margin-left: 6px; }
+    .form-check-input:checked { background-color: #198754; border-color: #198754; }
+    .form-switch .form-check-input { cursor: pointer; }
+    .saving-indicator { display: none; color: #6c757d; font-size: 0.8rem; }
+    .flash-success { background-color: #d1e7dd !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-shield-lock me-2"></i>角色權限管理</span>
+                    <div>
+                        <span class="saving-indicator me-3" id="savingIndicator">
+                            <span class="spinner-border spinner-border-sm me-1"></span> 儲存中...
+                        </span>
+                        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#createRoleModal">
+                            <i class="bi bi-plus-lg me-1"></i>新增角色
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="d-flex align-items-center mb-3">
+                        <label class="form-label mb-0 me-3 fw-bold text-dark">選擇角色</label>
+                        <select class="form-select role-selector" id="roleSelector">
+                            {% for role in roles %}
+                            <option value="{{ role.role_id }}" {% if loop.first %}selected{% endif %}>
+                                {{ role.role_name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <button class="btn btn-outline-danger btn-sm ms-2" id="btnDeleteRole" title="刪除此角色">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </div>
+                    <div class="mb-4 text-muted small">
+                        <i class="bi bi-info-circle me-1"></i>有勾選 = 有權限，沒勾選 = 無權限。切換後即時儲存，使用者需重新登入後生效。
+                    </div>
+                    <div id="permissionList">
+                        <div class="text-center py-4"><span class="spinner-border spinner-border-sm"></span> 載入中...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新增角色 Modal -->
+<div class="modal fade" id="createRoleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold"><i class="bi bi-person-plus me-2"></i>新增角色</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">角色名稱 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="newRoleName" placeholder="例：客服人員">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-bold">描述</label>
+                        <input type="text" class="form-control" id="newRoleDesc" placeholder="選填">
+                    </div>
+                </div>
+                <h6 class="fw-bold text-dark mb-3">選擇權限</h6>
+                <div id="newRoleFeatures">
+                    <div class="text-center py-3"><span class="spinner-border spinner-border-sm"></span> 載入功能清單...</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-success" id="btnCreateRole">
+                    <i class="bi bi-check-lg me-1"></i>建立角色
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="/static/js/permissions.js?v={{ range(100000) | random }}"></script>
+{% endblock %}

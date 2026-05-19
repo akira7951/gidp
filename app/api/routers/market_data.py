@@ -1,7 +1,7 @@
 from fastapi import APIRouter,Query,Path
 from typing import Optional,Literal
 
-from app.api.services import market_data_service
+from app.api.services import market_data_service,exchange_rate_service
 from app.schemas.commonResponse import AppResponse
 
 router = APIRouter()
@@ -41,3 +41,26 @@ async def get_financial_estimates(
     - **IQ_FY / IQ_FQ**: 對應的財政年度或季度
     """
     return await market_data_service.get_estimates(tickers=[stock_code])
+
+@router.get('/exchange-rate/realtime',summary='取得即時匯率 (Crypto & Physical)',response_model=AppResponse)
+def get_realtime_exchange_rate(
+    from_currency: str = Query(...,description='來源貨幣代碼 (exp: BTC, ETH, USD)',example='BTC'),
+    to_currency: str = Query(...,description='目標貨幣代碼 (exp: USD, JPY, EUR)',example='USD')   
+):
+    """
+    **取得指定貨幣對的即時匯率**
+
+    支援加密貨幣 (Cryptocurrency) 與實體法幣 (Physical Currency) 之間的換算。
+    
+    回傳資料包含：
+    - **exchange_rate**: 即時匯率
+    - **bid_price / ask_price**: 買入/賣出價
+    - **last_refreshed**: 最後更新時間 (UTC)
+    
+    - **from_currency**: 來源貨幣 (如 `BTC`, `USD`)
+    - **to_currency**: 目標貨幣 (如 `USD`, `JPY`)
+    """
+    return exchange_rate_service.current_exchage_rate(
+        from_currency=from_currency,
+        to_currency=to_currency
+    )

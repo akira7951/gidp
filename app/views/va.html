@@ -1,0 +1,337 @@
+{% extends 'base.html' %}
+
+{% block title %} VA 數據同步 {% endblock %}
+
+{% block extra_css %}
+<style>
+    .card {
+        border-radius: 10px;
+        border: 1px solid #e5e7eb;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        background-color: #fff;
+        margin-bottom: 1.5rem;
+    }
+    .card-header {
+        font-size: 1.1rem;
+        font-weight: 600;
+        padding: 1rem 1.25rem;
+        background-color: #fff !important;
+        border-bottom: 1px solid #e5e7eb;
+        color: #1f2937;
+        border-radius: 10px 10px 0 0 !important;
+    }
+    .table th {
+        background: #f8f9fa !important;
+        color: #4b5563;
+        font-weight: 600;
+        border-bottom: 2px solid #e5e7eb !important;
+        text-transform: uppercase;
+        font-size: 0.85rem;
+        letter-spacing: 0.5px;
+        padding: 12px;
+    }
+    .table td {
+        vertical-align: middle !important;
+        font-size: 0.95rem;
+        padding: 12px;
+        color: #374151;
+    }
+    .table-hover tbody tr:hover {
+        background-color: #f9fafb;
+    }
+    .alert-instruction {
+        background-color: #f0f7ff; 
+        border: 1px solid #dde2e5;
+        border-left: 5px solid #0d6efd;
+        border-radius: 6px;
+    }
+    .upload-area {
+        background-color: #fff;
+        padding: 1.5rem;
+        border-radius: 0 0 10px 10px;
+    }
+    .dataTables_wrapper .dataTables_length select {
+        padding-right: 2rem !important;
+    }
+    .dataTables_wrapper .dataTables_filter input {
+        border-radius: 6px;
+        border: 1px solid #d1d5db;
+        padding: 6px 12px;
+    }
+
+    /* 防止 DataTable 初始化跳動 */
+    .table-card {
+        opacity: 0;
+        transition: opacity 0.3s ease;
+    }
+    .table-card.loaded {
+        opacity: 1;
+    }
+
+    /* Loading Skeleton */
+    .table-loading {
+        padding: 24px;
+        transition: opacity 0.3s ease;
+    }
+    .table-loading.fade-out {
+        opacity: 0;
+    }
+    .skeleton-row {
+        display: flex;
+        gap: 16px;
+        margin-bottom: 14px;
+    }
+    .skeleton-cell {
+        height: 18px;
+        background: linear-gradient(90deg, #e9ecef 25%, #f3f4f6 50%, #e9ecef 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.5s infinite;
+        border-radius: 4px;
+    }
+    .skeleton-cell.w-sm  { width: 60px; }
+    .skeleton-cell.w-md  { width: 120px; }
+    .skeleton-cell.w-lg  { width: 180px; }
+    .skeleton-cell.w-xl  { width: 100px; }
+    .skeleton-header {
+        height: 14px;
+        margin-bottom: 20px;
+        background: linear-gradient(90deg, #dee2e6 25%, #e9ecef 50%, #dee2e6 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.5s infinite;
+        border-radius: 4px;
+    }
+    @keyframes shimmer {
+        0%   { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-4 py-4">
+    {% set permissions = request.state.permissions if request.state.permissions is defined else [] %}
+    
+    <div class="mb-4">
+        <h4 class="fw-bold text-dark">VA 數據同步管理</h4>
+        <p class="text-muted small">管理 S&P 與 Visible Alpha 公司 ID 對照表</p>
+    </div>
+
+    {% if 'data_update.va_upload' in permissions %}
+    <div class="card shadow-sm border-0">
+        <div class="card-header d-flex align-items-center">
+            <i class="bi bi-cloud-arrow-up text-primary fs-5 me-2"></i>
+            <span>資料同步上傳</span>
+        </div>
+        
+        <div class="upload-area">
+            <div class="alert alert-instruction d-flex align-items-start mb-4" role="alert">
+                <div class="me-3 mt-1 text-primary">
+                    <i class="bi bi-info-circle-fill fs-4"></i>
+                </div>
+                <div>
+                    <h6 class="alert-heading fw-bold text-primary mb-1">操作說明</h6>
+                    <ul class="mb-0 ps-3 text-secondary small" style="line-height: 1.6;">
+                        <li>請上傳包含 <strong>COMPANYID (S&P)</strong> 與 <strong>VACOMPANYID (VA)</strong> 的 Excel 或 CSV 檔案。</li>
+                        <li>系統將自動比對 ID，若存在則更新資訊，若不存在則新增資料。</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="row align-items-end g-3">
+                <div class="col-md-5">
+                    <label for="uploadFile" class="form-label fw-bold text-dark small">選擇檔案</label>
+                    <input class="form-control" type="file" id="uploadFile" accept=".xlsx, .xls, .csv">
+                </div>
+                <div class="col-md-auto">
+                    <button class="btn btn-primary px-4 py-2 fw-semibold shadow-sm" id="btnUpload">
+                        <span id="btnText"><i class="bi bi-upload me-2"></i>開始同步</span>
+                        <span id="btnSpinner" class="spinner-border spinner-border-sm d-none" role="status"></span>
+                    </button>
+                </div>
+            </div>
+            
+            <div id="uploadAlert" class="alert mt-3 d-none rounded-3 shadow-sm" role="alert"></div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Loading Skeleton -->
+    <div class="card shadow-sm border-0" id="vaTableLoading">
+        <div class="card-header d-flex align-items-center">
+            <i class="bi bi-table me-2 text-secondary"></i>
+            <span>現有對照數據</span>
+            <div class="spinner-border spinner-border-sm text-secondary ms-2" role="status"></div>
+        </div>
+        <div class="table-loading">
+            <div class="skeleton-row">
+                <div class="skeleton-header w-sm"></div>
+                <div class="skeleton-header w-lg"></div>
+                <div class="skeleton-header w-sm"></div>
+                <div class="skeleton-header w-lg"></div>
+                <div class="skeleton-header w-xl"></div>
+                <div class="skeleton-header w-md"></div>
+            </div>
+            <div class="skeleton-row"><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-xl"></div><div class="skeleton-cell w-md"></div></div>
+            <div class="skeleton-row"><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-xl"></div><div class="skeleton-cell w-md"></div></div>
+            <div class="skeleton-row"><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-xl"></div><div class="skeleton-cell w-md"></div></div>
+            <div class="skeleton-row"><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-xl"></div><div class="skeleton-cell w-md"></div></div>
+            <div class="skeleton-row"><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-sm"></div><div class="skeleton-cell w-lg"></div><div class="skeleton-cell w-xl"></div><div class="skeleton-cell w-md"></div></div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0 table-card" id="vaTableCard">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span>
+                <i class="bi bi-table me-2 text-secondary"></i>現有對照數據
+            </span>
+        </div>
+        <div class="card-body p-0"> <div class="table-responsive">
+            <table id="vaTable" class="table table-striped table-hover align-middle w-100 mb-0">
+                <thead>
+                    <tr>
+                        <th class="text-center" style="width: 8%">SP CID</th>
+                        <th>S&P 企業名稱</th>
+                        <th class="text-center" style="width: 8%">VA CID</th>
+                        <th>VA 企業名稱</th>
+                        <th class="text-center" style="width: 10%">狀態</th>
+                        <th class="text-center" style="width: 15%">同步時間</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for va in va_list %}
+                    <tr>
+                        <td class="text-center font-monospace text-primary fw-bold">{{ va.sp_cid }}</td>
+                        <td class="fw-medium">{{ va.company_name }}</td>
+                        <td class="text-center font-monospace text-secondary fw-bold">{{ va.va_cid }}</td>
+                        <td>{{ va.va_name }}</td>
+                        <td class="text-center">
+                            {% if va.status == 'Active' %}
+                                <span class="badge rounded-pill bg-success bg-opacity-10 text-success border border-success px-3">Active</span>
+                            {% elif 'Inactive' in va.status %}
+                                <span class="badge rounded-pill bg-secondary bg-opacity-10 text-secondary border border-secondary px-3">{{ va.status }}</span>
+                            {% else %}
+                                <span class="badge rounded-pill bg-warning bg-opacity-10 text-warning border border-warning px-3">{{ va.status }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-center text-muted small">{{ va.mapped_at }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function(){
+    $('#vaTable').DataTable({
+        pageLength: 25,
+        lengthMenu: [[25,50,100],[25,50,100]],
+        order: [[0,'asc']],
+        autoWidth: false,
+        language: {
+            "processing": "處理中...",
+            "loadingRecords": "載入中...",
+            "lengthMenu": "顯示 _MENU_ 筆結果",
+            "zeroRecords": "沒有符合的結果",
+            "info": "顯示第 _START_ 至 _END_ 筆結果，共 _TOTAL_ 筆",
+            "infoEmpty": "顯示第 0 至 0 筆結果，共 0 筆",
+            "infoFiltered": "(從 _MAX_ 筆結果中過濾)",
+            "search": "搜尋:",
+            "paginate": {
+                "first": "<<",
+                "previous": "上一頁",
+                "next": "下一頁",
+                "last": ">>"
+            }
+        },
+        
+        dom: "<'row p-3'<'col-sm-12 col-md-6'l><'col-sm-12 col-md-6'f>>" +
+             "<'row'<'col-sm-12'tr>>" +
+             "<'row p-3'<'col-sm-12 col-md-5'i><'col-sm-12 col-md-7'p>>"
+    });
+
+    // DataTable 初始化完成後淡入顯示
+    var $loading = $('#vaTableLoading');
+    $loading.addClass('fade-out');
+    setTimeout(function () {
+        $loading.remove();
+        $('#vaTableCard').addClass('loaded');
+    }, 300);
+
+    // excel upload
+    $('#btnUpload').on('click',function(){
+        var fileInput = $('#uploadFile')[0]; 
+        var file = fileInput.files[0];
+        var $btn = $(this);
+        var $btnText = $('#btnText');
+        var $btnSpinner = $('#btnSpinner');
+        var $alertBox = $('#uploadAlert');
+
+        if(!file){
+            alert('請先選擇檔案！');
+            return;
+        }
+
+        var formData = new FormData();
+        formData.append('file',file);
+
+        // UI Loading 狀態
+        $btn.prop('disabled',true);
+        $btnText.text('同步處理中...');
+        $btnSpinner.removeClass('d-none');
+        $alertBox.addClass('d-none').removeClass('alert-success alert-danger');
+
+        $.ajax({
+            url: '/va/upload-va-company',
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(response){
+                var html = `
+                    <div class="d-flex align-items-center mb-2">
+                        <i class="bi bi-check-circle-fill text-success fs-4 me-2"></i>
+                        <h5 class="alert-heading mb-0 fw-bold text-success">同步成功！</h5>
+                    </div>
+                    <hr>
+                    <div class="row g-2 small text-secondary">
+                        <div class="col-6 col-md-3">總筆數：<strong class="text-dark">${response.total_processed}</strong></div>
+                        <div class="col-6 col-md-3">新增：<strong class="text-success">${response.inserted}</strong></div>
+                        <div class="col-6 col-md-3">更新：<strong class="text-primary">${response.updated}</strong></div>
+                        <div class="col-6 col-md-3">耗時：<strong class="text-dark">${response.elapsed_seconds} 秒</strong></div>
+                    </div>
+                `;
+                $alertBox.html(html).addClass('alert-success').removeClass('d-none');
+
+                setTimeout(function(){
+                    location.reload();
+                },3000);
+            },
+            error: function(xhr,status,error){
+                var errorMsg = '上傳失敗，請稍後再試';
+                if(xhr.responseJSON && xhr.responseJSON.detail){
+                    errorMsg = xhr.responseJSON.detail;
+                }
+                
+                var html = `
+                    <div class="d-flex align-items-center">
+                        <i class="bi bi-exclamation-triangle-fill text-danger fs-5 me-2"></i>
+                        <strong>錯誤：</strong> <span class="ms-1">${errorMsg}</span>
+                    </div>
+                `;
+                $alertBox.html(html).addClass('alert-danger').removeClass('d-none');
+            },
+            complete: function(){
+                $btn.prop('disabled',false);
+                $btnText.html('<i class="bi bi-upload me-2"></i>開始同步');
+                $btnSpinner.addClass('d-none');
+                $('#uploadFile').val('');
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

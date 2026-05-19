@@ -21,3 +21,11 @@ class TimeService:
     @staticmethod
     def pst_now()->datetime:
         return TimeService.now('America/Los_Angeles')
+
+    @staticmethod
+    def to_taipei(dt: datetime)->datetime:
+        """將任意 datetime 轉換為台北時區（naive 視為 UTC）"""
+        tz_taipei = ZoneInfo(TIME_ZONE)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=ZoneInfo('UTC'))
+        return dt.astimezone(tz_taipei)

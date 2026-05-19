@@ -1,4 +1,4 @@
-from sqlalchemy import Column,Integer,String,Date,DateTime,text,JSON
+from sqlalchemy import Column,Integer,String,Date,DateTime,text,JSON,BigInteger
 from app.core.database import Base
 
 class Company(Base):
@@ -7,7 +7,7 @@ class Company(Base):
         'comment': '公司基本資訊'
     }
     
-    id = Column(Integer,primary_key=True,index=True,autoincrement=True)
+    id = Column(BigInteger,primary_key=True,autoincrement=True)
     company_id = Column(Integer,nullable=False,unique=True,index=True,comment='公司 ID')
     company_name = Column(String(100),nullable=False,comment='公司名稱')
     city = Column(String(100),nullable=True,comment='城市')

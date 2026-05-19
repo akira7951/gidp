@@ -1,0 +1,710 @@
+{% extends 'base.html' %}
+
+{% block title %} 逐字稿管理 {% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/transcript.css">
+<style>
+/* ── Loading Skeleton (transcript list card) ── */
+.table-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 60px 20px;
+    transition: opacity .35s ease;
+}
+.table-loading.fade-out {
+    opacity: 0;
+}
+.table-loading-spinner {
+    position: relative;
+    width: 44px; height: 44px;
+    margin-bottom: 16px;
+}
+.table-loading-spinner .ring {
+    position: absolute;
+    width: 100%; height: 100%;
+    border: 3px solid transparent;
+    border-radius: 50%;
+    animation: tl-spin 1.2s cubic-bezier(.5,.15,.5,.85) infinite;
+}
+.table-loading-spinner .ring:nth-child(1) {
+    border-top-color: #6c757d;
+}
+.table-loading-spinner .ring:nth-child(2) {
+    width: 65%; height: 65%;
+    top: 17.5%; left: 17.5%;
+    border-right-color: #94a3b8;
+    animation-delay: .15s;
+    animation-direction: reverse;
+}
+@keyframes tl-spin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+.table-loading-text {
+    font-size: .88rem;
+    font-weight: 600;
+    color: #94a3b8;
+    letter-spacing: .5px;
+}
+.table-loading-dots {
+    display: inline-flex;
+    gap: 1px;
+    margin-top: 2px;
+}
+.table-loading-dots span {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: #adb5bd;
+    animation: tl-dot .6s ease-in-out infinite alternate;
+}
+.table-loading-dots span:nth-child(2) { animation-delay: .2s; }
+.table-loading-dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes tl-dot {
+    from { opacity: .2; transform: translateY(0); }
+    to   { opacity: 1; transform: translateY(-3px); }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+{% set permissions = request.state.permissions if request.state.permissions is defined else [] %}
+<div class="container-fluid py-4">
+
+    <!-- ══════════════ Stats Row ══════════════ -->
+    <div class="row g-3 mb-4">
+        <div class="col-xl-3 col-sm-6">
+            <div class="stat-card d-flex align-items-center gap-3">
+                <div class="stat-icon bg-primary bg-opacity-10 text-primary">
+                    <i class="bi bi-file-earmark-text"></i>
+                </div>
+                <div>
+                    <div class="stat-number text-dark" id="statTotal">{{ stats.total }}</div>
+                    <div class="stat-label">全部逐字稿</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-sm-6">
+            <div class="stat-card d-flex align-items-center gap-3">
+                <div class="stat-icon bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-check-circle"></i>
+                </div>
+                <div>
+                    <div class="stat-number text-success" id="statCompleted">{{ stats.completed }}</div>
+                    <div class="stat-label">已完成</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-sm-6">
+            <div class="stat-card d-flex align-items-center gap-3">
+                <div class="stat-icon bg-warning bg-opacity-10 text-warning">
+                    <i class="bi bi-hourglass-split"></i>
+                </div>
+                <div>
+                    <div class="stat-number text-warning" id="statProcessing">{{ stats.processing }}</div>
+                    <div class="stat-label">處理中</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-sm-6">
+            <div class="stat-card d-flex align-items-center gap-3">
+                <div class="stat-icon bg-danger bg-opacity-10 text-danger">
+                    <i class="bi bi-x-circle"></i>
+                </div>
+                <div>
+                    <div class="stat-number text-danger" id="statFailed">{{ stats.failed }}</div>
+                    <div class="stat-label">失敗</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+
+    <!-- ══════════════ Upload Card (Batch) ══════════════ -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <span><i class="bi bi-cloud-arrow-up me-2"></i>批次新增逐字稿任務</span>
+                    {% if 'transcript.create' not in permissions %}
+                    <span class="badge bg-secondary bg-opacity-25 text-secondary ms-2"><i class="bi bi-lock me-1"></i>沒有權限</span>
+                    {% endif %}
+                </div>
+                <div class="card-body{% if 'transcript.create' not in permissions %} card-no-perm{% endif %}">
+
+                        <!-- Duplicate Warning -->
+                        <div class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 mb-3" role="alert" style="font-size:.85rem;">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                            <div>
+                                <strong>提醒：</strong>新增任務前，請先自行確認影片是否已存在於下方清單中，系統<strong>不會</strong>自動檢查重複。重複新增將導致相同影片被重複處理，浪費運算資源。
+                            </div>
+                        </div>
+
+                        <!-- Tabs: URL / Upload -->
+                        <ul class="nav nav-tabs mb-3" id="uploadTab" role="tablist">
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link active" id="url-tab" data-bs-toggle="tab"
+                                    data-bs-target="#urlPane" type="button" role="tab">
+                                    <i class="bi bi-link-45deg me-1"></i>影片/音訊網址
+                                    <span class="badge bg-secondary bg-opacity-25 text-secondary ms-1" id="urlRowCount">1</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="file-tab" data-bs-toggle="tab" data-bs-target="#filePane"
+                                    type="button" role="tab">
+                                    <i class="bi bi-upload me-1"></i>上傳檔案
+                                    <span class="badge bg-secondary bg-opacity-25 text-secondary ms-1" id="fileRowCount">0</span>
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link" id="manual-tab" data-bs-toggle="tab" data-bs-target="#manualPane"
+                                    type="button" role="tab" aria-controls="manualPane" aria-selected="false">
+                                    <i class="bi bi-pencil-square me-1"></i>手動新增
+                                </button>
+                            </li>
+                        </ul>
+
+                        <div class="tab-content">
+                            <!-- ──── URL Batch Pane ──── -->
+                            <div class="tab-pane fade show active" id="urlPane" role="tabpanel">
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-2" id="batchUrlTable">
+                                        <thead class="thead-light-gray">
+                                            <tr>
+                                                <th style="width:3%">#</th>
+                                                <th style="width:10%">股票代號 <span class="text-danger">*</span></th>
+                                                <th style="width:12%">法說會日期 <span class="text-danger">*</span></th>
+                                                <th>影片/音訊網址 <span class="text-danger">*</span></th>
+                                                <th style="width:14%">中文 PDF <span class="text-muted small">(可選)</span></th>
+                                                <th style="width:14%">英文 PDF <span class="text-muted small">(可選)</span></th>
+                                                <th style="width:4%" class="text-center">獨家</th>
+                                                <th style="width:3%"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="batchUrlBody">
+                                            <tr>
+                                                <td class="text-muted batch-row-num">1</td>
+                                                <td><input type="text" class="form-control form-control-sm bg-light border-0 batch-stock" placeholder="例：2330" maxlength="20"></td>
+                                                <td><input type="date" class="form-control form-control-sm bg-light border-0 batch-date"></td>
+                                                <td><input type="url" class="form-control form-control-sm bg-light border-0 batch-url" placeholder="https://..."></td>
+                                                <td><input type="file" class="form-control form-control-sm bg-light border-0 batch-pdf-zh" accept=".pdf,.pptx"></td>
+                                                <td><input type="file" class="form-control form-control-sm bg-light border-0 batch-pdf-en" accept=".pdf,.pptx"></td>
+                                                <td class="text-center"><input type="checkbox" class="form-check-input batch-exclusive"></td>
+                                                <td><button type="button" class="btn btn-sm btn-link text-danger p-0 batch-remove-row" title="移除"><i class="bi bi-x-lg"></i></button></td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAddUrlRow">
+                                        <i class="bi bi-plus-lg me-1"></i>新增一列
+                                    </button>
+                                    <div class="d-flex gap-2">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearUrlRows">
+                                            <i class="bi bi-eraser me-1"></i>清空
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-light-gray px-4" id="btnSubmitUrlBatch">
+                                            <i class="bi bi-send me-1"></i>批次送出
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- ──── File Upload Pane ──── -->
+                            <div class="tab-pane fade" id="filePane" role="tabpanel">
+                                <div class="upload-zone mb-3" id="dropZone">
+                                    <i class="bi bi-cloud-arrow-up d-block mb-2"></i>
+                                    <span class="text-muted">拖曳檔案至此，或 <u>點此選擇檔案</u>（可多選）</span>
+                                    <div class="text-muted small mt-1">支援 mp3, mp4, wav, wma, aac, m4a</div>
+                                    <input type="file" id="audioFiles" class="d-none"
+                                        accept=".mp3,.mp4,.wav,.wma,.aac,.m4a" multiple>
+                                </div>
+                                <!-- File list table -->
+                                <div class="table-responsive d-none" id="fileListSection">
+                                    <table class="table table-sm align-middle mb-2">
+                                        <thead class="thead-light-gray">
+                                            <tr>
+                                                <th style="width:3%">#</th>
+                                                <th style="width:10%">股票代號 <span class="text-danger">*</span></th>
+                                                <th style="width:12%">法說會日期 <span class="text-danger">*</span></th>
+                                                <th>檔案名稱</th>
+                                                <th style="width:7%">大小</th>
+                                                <th style="width:14%">中文 PDF <span class="text-muted small">(可選)</span></th>
+                                                <th style="width:14%">英文 PDF <span class="text-muted small">(可選)</span></th>
+                                                <th style="width:4%" class="text-center">獨家</th>
+                                                <th style="width:3%"></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="batchFileBody"></tbody>
+                                    </table>
+                                </div>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnClearFiles">
+                                        <i class="bi bi-eraser me-1"></i>清空
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-light-gray px-4 d-none" id="btnSubmitFileBatch">
+                                        <i class="bi bi-upload me-1"></i>批次上傳
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- ──── Manual Entry Pane ──── -->
+                            <div class="tab-pane fade" id="manualPane" role="tabpanel" aria-labelledby="manual-tab">
+                                <div class="row g-3 mb-3">
+                                    <div class="col-md-4">
+                                        <label class="form-label">股票代號 <span class="text-danger">*</span></label>
+                                        <input type="text" class="form-control form-control-sm bg-light border-0" id="manualStock" placeholder="例：2330" maxlength="20">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label class="form-label">法說會日期 <span class="text-danger">*</span></label>
+                                        <input type="date" class="form-control form-control-sm bg-light border-0" id="manualDate">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">中文 PDF <span class="text-muted small">(可選)</span></label>
+                                        <input type="file" class="form-control form-control-sm bg-light border-0" id="manualPdfZh" accept=".pdf,.pptx">
+                                    </div>
+                                    <div class="col-md-3">
+                                        <label class="form-label">英文 PDF <span class="text-muted small">(可選)</span></label>
+                                        <input type="file" class="form-control form-control-sm bg-light border-0" id="manualPdfEn" accept=".pdf,.pptx">
+                                    </div>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">逐字稿內容 <span class="text-danger">*</span></label>
+                                    <textarea class="form-control bg-light border-0" id="manualText" rows="10"
+                                        placeholder="貼上逐字稿內容..."
+                                        style="font-size:.88rem;line-height:1.7;resize:vertical;"></textarea>
+                                    <div class="d-flex justify-content-between mt-1">
+                                        <small class="text-muted" id="manualCharCount">0 字</small>
+                                    </div>
+                                </div>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnClearManual">
+                                        <i class="bi bi-eraser me-1"></i>清空
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-light-gray px-4" id="btnSubmitManual">
+                                        <i class="bi bi-check-lg me-1"></i>新增逐字稿
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════ Transcript List ══════════════ -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-list-ul me-2"></i>逐字稿清單</span>
+                    <button class="btn btn-sm btn-outline-secondary" id="btnRefresh" title="重新整理">
+                        <i class="bi bi-arrow-clockwise"></i>
+                    </button>
+                </div>
+                <!-- Filter Bar -->
+                <div class="filter-bar d-flex align-items-center gap-3 px-3 py-2 border-bottom bg-white">
+                    <span class="text-muted small"><i class="bi bi-funnel me-1"></i>篩選</span>
+                    <div class="input-group input-group-sm filter-group">
+                        <span class="input-group-text bg-transparent border-end-0"><i class="bi bi-link-45deg"></i></span>
+                        <select class="form-select form-select-sm border-start-0" id="filterSource">
+                            <option value="">全部來源</option>
+                            <option value="URL">URL</option>
+                            <option value="上傳">上傳</option>
+                            <option value="獨家">獨家</option>
+                            <option value="爬蟲">爬蟲</option>
+                            <option value="資料導入">資料導入</option>
+                            <option value="手動新增">手動新增</option>
+                        </select>
+                    </div>
+                    <div class="input-group input-group-sm filter-group">
+                        <span class="input-group-text bg-transparent border-end-0"><i class="bi bi-flag"></i></span>
+                        <select class="form-select form-select-sm border-start-0" id="filterStatus">
+                            <option value="">全部狀態</option>
+                            <option value="等待中">等待中</option>
+                            <option value="處理中">處理中</option>
+                            <option value="已完成">已完成</option>
+                            <option value="失敗">失敗</option>
+                        </select>
+                    </div>
+                    <button class="btn btn-sm btn-link text-muted text-decoration-none p-0 d-none" id="btnClearFilters" title="清除篩選">
+                        <i class="bi bi-x-circle me-1"></i>清除
+                    </button>
+                </div>
+                <div class="card-body">
+                    <!-- Loading Animation -->
+                    <div id="tableLoading" class="table-loading">
+                        <div class="table-loading-spinner">
+                            <div class="ring"></div>
+                            <div class="ring"></div>
+                        </div>
+                        <div class="table-loading-text">資料讀取中</div>
+                        <div class="table-loading-dots"><span>.</span><span>.</span><span>.</span></div>
+                    </div>
+                    <div id="tableWrapper" class="d-none">
+                    <div class="table-responsive">
+                        <table id="transcriptTable" class="table table-hover align-middle" style="width:100%;white-space:nowrap;font-size:.85rem;">
+                            <thead class="thead-light-gray">
+                                <tr>
+                                    <th class="text-center" style="width:3%">ID</th>
+                                    <th class="text-center" style="width:5%">股票代號</th>
+                                    <th class="text-center" style="width:8%">法說會日期</th>
+                                    <th class="text-center" style="width:6%">來源類型</th>
+                                    <th class="text-center" style="width:12%">檔案名稱</th>
+                                    <th class="text-center" style="width:4%">格式</th>
+                                    <th class="text-center" style="width:6%">狀態</th>
+                                    <th class="text-center" style="width:4%" title="釋出逐字稿">釋出</th>
+                                    <th class="text-center" style="width:4%" title="釋出影片連結">影片</th>
+                                    <th class="text-center" style="width:6%">建立者</th>
+                                    <th class="text-center" style="width:6%">最後修改</th>
+                                    <th class="text-center" style="width:9%">建立時間</th>
+                                    <th class="text-center" style="width:9%">更新時間</th>
+                                    <th class="text-center" style="width:7%">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {# Server-side render or client-side fetch #}
+                                {% for item in transcript_list | default([]) %}
+                                <tr data-id="{{ item.id }}" data-uuid="{{ item.uuid }}">
+                                    <td class="text-center text-muted">{{ item.id }}</td>
+                                    <td class="text-center fw-bold text-secondary">{{ item.stock_code or '-' }}</td>
+                                    <td class="text-center text-muted">{{ item.earnings_call_date.strftime('%Y-%m-%d')
+                                        if
+                                        item.earnings_call_date else '-' }}</td>
+                                    <td class="text-center">
+                                        {% set src = item.source_type | default('') %}
+                                        {% if src == 'url' %}
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border-0">
+                                            <i class="bi bi-link-45deg me-1"></i>URL
+                                        </span>
+                                        {% elif src == 'upload' %}
+                                        <span class="badge bg-success bg-opacity-10 text-success border-0">
+                                            <i class="bi bi-upload me-1"></i>上傳
+                                        </span>
+                                        {% elif src == 'exclusive' %}
+                                        <span class="badge badge-pending">
+                                            <i class="bi bi-star-fill me-1"></i>獨家
+                                        </span>
+                                        {% elif src == 'api' %}
+                                        <span class="badge bg-info bg-opacity-10 text-info border-0">
+                                            <i class="bi bi-code-slash me-1"></i>API
+                                        </span>
+                                        {% elif src == 'crawler' %}
+                                        <span class="badge" style="background:rgba(13,148,136,.1);color:#0d9488;">
+                                            <i class="bi bi-robot me-1"></i>爬蟲
+                                        </span>
+                                        {% elif src == 'import' %}
+                                        <span class="badge bg-secondary bg-opacity-10 text-secondary border-0">
+                                            <i class="bi bi-database-down me-1"></i>資料導入
+                                        </span>
+                                        {% elif src == 'manual' %}
+                                        <span class="badge" style="background:rgba(124,58,237,.1);color:#7c3aed;">
+                                            <i class="bi bi-pencil-square me-1"></i>手動新增
+                                        </span>
+                                        {% else %}
+                                        <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-start text-muted text-truncate" style="max-width:140px;"
+                                        title="{{ item.audio_file_name or '' }}">
+                                        {{ item.audio_file_name or '-' }}
+                                    </td>
+                                    <td class="text-center">
+                                        {% if item.audio_file_type %}
+                                        <span class="badge bg-light text-secondary border">{{ item.audio_file_type | upper }}</span>
+                                        {% else %}-{% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        {% set status = item.status | default('pending') %}
+                                        {% if status == 'pending' %}
+                                        <span class="badge badge-pending"><i class="bi bi-clock me-1"></i>等待中</span>
+                                        {% elif status == 'processing' %}
+                                        <span class="badge badge-processing"><i
+                                                class="bi bi-arrow-repeat me-1 spin"></i>處理中</span>
+                                        {% elif status == 'completed' %}
+                                        <span class="badge badge-completed"><i
+                                                class="bi bi-check-lg me-1"></i>已完成</span>
+                                        {% elif status == 'failed' %}
+                                        <span class="badge badge-failed"><i
+                                                class="bi bi-exclamation-triangle me-1"></i>失敗</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="form-check form-switch d-flex justify-content-center mb-0">
+                                            <input class="form-check-input toggle-publish" type="checkbox"
+                                                data-id="{{ item.id }}"
+                                                {% if item.is_published %}checked{% endif %}
+                                                {% if status != 'completed' %}disabled{% endif %}>
+                                        </div>
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="form-check form-switch d-flex justify-content-center mb-0">
+                                            <input class="form-check-input toggle-video-publish" type="checkbox"
+                                                data-id="{{ item.id }}"
+                                                {% if item.is_video_published %}checked{% endif %}
+                                                {% if status != 'completed' %}disabled{% endif %}>
+                                        </div>
+                                    </td>
+                                    <td class="text-center text-muted small">{{ item.created_by or '-' }}</td>
+                                    <td class="text-center text-muted small">{{ item.updated_by or '-' }}</td>
+                                    <td class="text-center text-muted small">{{ item.created_at or '-' }}</td>
+                                    <td class="text-center text-muted small">{{ item.updated_at or '-' }}</td>
+                                    <td class="text-end">
+                                        <div class="btn-group btn-group-sm">
+                                            <button class="btn btn-outline-secondary border-0 btn-preview{% if status != 'completed' %} btn-disabled{% endif %}"
+                                                data-id="{{ item.id }}" title="預覽逐字稿">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                            <button class="btn btn-outline-secondary border-0 btn-download{% if status != 'completed' or src == 'import' or src == 'manual' %} btn-disabled{% endif %}{% if 'transcript.download' not in permissions %} btn-no-perm{% endif %}"
+                                                data-id="{{ item.id }}" title="{% if src == 'import' %}資料導入無原始音檔{% elif src == 'manual' %}手動新增無原始音檔{% elif 'transcript.download' not in permissions %}沒有權限{% else %}下載原始音檔{% endif %}">
+                                                <i class="bi bi-download"></i>
+                                            </button>
+                                            {% if item.audio_url %}
+                                            <a class="btn btn-outline-secondary border-0" href="{{ item.audio_url }}"
+                                                target="_blank" title="開啟原始影音">
+                                                <i class="bi bi-play-circle"></i>
+                                            </a>
+                                            {% endif %}
+                                            <button class="btn btn-outline-secondary border-0 btn-retry{% if status != 'failed' %} btn-disabled{% endif %}{% if 'transcript.create' not in permissions %} btn-no-perm{% endif %}"
+                                                data-id="{{ item.id }}" title="{% if 'transcript.create' not in permissions %}沒有權限{% else %}重試{% endif %}">
+                                                <i class="bi bi-arrow-clockwise"></i>
+                                            </button>
+                                            <button class="btn btn-outline-secondary border-0 btn-delete{% if status != 'completed' and status != 'failed' %} btn-disabled{% endif %}{% if 'transcript.delete' not in permissions %} btn-no-perm{% endif %}"
+                                                data-id="{{ item.id }}" title="{% if 'transcript.delete' not in permissions %}沒有權限{% else %}刪除{% endif %}">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    </div><!-- /tableWrapper -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════ Process Log Card (shown during processing) ══════════════ -->
+    <div class="row d-none" id="logSection">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>
+                        <i class="bi bi-terminal me-2"></i>處理進度
+                        <span class="badge bg-primary bg-opacity-25 text-primary ms-2" id="logStatus">執行中</span>
+                    </span>
+                    <button class="btn btn-sm btn-outline-danger" id="btnStopProcess" title="停止處理">
+                        <i class="bi bi-stop-circle me-1"></i>停止
+                    </button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="px-3 py-2">
+                        <div class="d-flex justify-content-between small text-muted mb-1">
+                            <span id="progressLabel">準備中...</span>
+                            <span id="progressPercent">0%</span>
+                        </div>
+                        <div class="progress mb-2">
+                            <div class="progress-bar bg-primary" id="progressBar" role="progressbar" style="width:0%">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="log-console" id="logConsole">
+                        <div class="log-line log-info">等待任務開始...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if 'transcript.prompt' in permissions %}
+    <!-- ══════════════ Prompt Management ══════════════ -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-braces me-2"></i>Prompt 管理</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-primary text-white d-none" id="promptUnsavedBadge">
+                            <i class="bi bi-pencil-square me-1"></i>有未儲存的變更
+                        </span>
+                    </div>
+                </div>
+                <div class="card-body">
+
+                        <!-- Prompt info bar -->
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="text-muted small">
+                                <i class="bi bi-info-circle me-1"></i>
+                                AI 逐字稿使用兩階段 Prompt：Step A（音檔轉逐字稿）→ Step B（比對合併兩份稿件）
+                            </span>
+                            <div class="d-flex gap-2">
+                                <button class="btn btn-sm btn-outline-secondary" id="btnResetPrompt">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i>還原預設
+                                </button>
+                                <button class="btn btn-sm btn-light-gray px-4" id="btnSavePrompt">
+                                    <i class="bi bi-save me-1"></i>儲存 Prompt
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Side-by-side Prompt Editors -->
+                        <div class="row g-3">
+                            <!-- Step A -->
+                            <div class="col-md-6">
+                                <div class="prompt-panel h-100">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <div class="prompt-panel-title">
+                                                <i class="bi bi-1-circle me-1"></i>Step A — 音檔轉逐字稿
+                                            </div>
+                                            <div class="prompt-panel-desc">
+                                                <i class="bi bi-mic me-1"></i>音檔分段轉為逐字稿（每段 15 分鐘，執行兩次取最佳結果）
+                                            </div>
+                                        </div>
+                                        <div class="prompt-meta text-end">
+                                            <div><span id="stepACharCount">0</span> 字 · <span
+                                                    id="stepALineCount">0</span> 行</div>
+                                        </div>
+                                    </div>
+                                    <textarea class="prompt-editor w-100" id="promptStepA"
+                                        placeholder="載入中..."></textarea>
+                                    <div class="prompt-timestamp mt-2" id="stepAUpdatedAt">
+                                        <i class="bi bi-clock-history me-1"></i>尚未載入
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Step B -->
+                            <div class="col-md-6">
+                                <div class="prompt-panel h-100">
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <div>
+                                            <div class="prompt-panel-title">
+                                                <i class="bi bi-2-circle me-1"></i>Step B — 比對合併
+                                            </div>
+                                            <div class="prompt-panel-desc">
+                                                <i class="bi bi-arrow-left-right me-1"></i>比對兩份逐字稿，合併產出最終版本（含標題、標記、翻譯）
+                                            </div>
+                                        </div>
+                                        <div class="prompt-meta text-end">
+                                            <div><span id="stepBCharCount">0</span> 字 · <span
+                                                    id="stepBLineCount">0</span> 行</div>
+                                        </div>
+                                    </div>
+                                    <textarea class="prompt-editor w-100" id="promptStepB"
+                                        placeholder="載入中..."></textarea>
+                                    <div class="prompt-timestamp mt-2" id="stepBUpdatedAt">
+                                        <i class="bi bi-clock-history me-1"></i>尚未載入
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+
+<!-- ══════════════ Preview Modal ══════════════ -->
+<div class="modal fade" id="previewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width:90vw;">
+        <div class="modal-content" style="height:85vh;display:flex;flex-direction:column;">
+            <div class="modal-header py-2">
+                <h6 class="modal-title d-flex align-items-center gap-2 mb-0">
+                    <i class="bi bi-file-earmark-text"></i>逐字稿預覽
+                    <!-- Editable stock code -->
+                    <input type="text" class="form-control form-control-sm d-inline-block preview-meta-field"
+                        id="previewStockCodeInput" placeholder="股票代號" maxlength="20"
+                        style="width:90px;font-size:.82rem;font-weight:600;text-align:center;background:#f8f9fa;border:1px solid #dee2e6;border-radius:4px;color:#6c757d;" readonly>
+                    <!-- Editable date -->
+                    <input type="date" class="form-control form-control-sm d-inline-block preview-meta-field"
+                        id="previewDateInput"
+                        style="width:150px;font-size:.82rem;text-align:center;background:#f8f9fa;border:1px solid #dee2e6;border-radius:4px;color:#6c757d;" readonly>
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-0 d-flex flex-column overflow-hidden" style="flex:1;min-height:0;">
+                <div class="preview-panel-header">
+                    <i class="bi bi-text-paragraph me-1"></i>全文內容
+                    <span class="text-muted ms-2 small" id="previewTextCount"></span>
+                </div>
+                <div class="preview-panel-body" id="previewText" style="flex:1;overflow-y:auto;padding:1rem;">
+                    <div class="text-center text-muted py-5">
+                        <div class="spinner-border spinner-border-sm me-2"></div>載入中...
+                    </div>
+                </div>
+                <textarea class="d-none" id="previewEditArea" style="flex:1;width:100%;padding:1rem;font-size:.88rem;line-height:1.8;border:none;border-top:1px solid #e9ecef;resize:none;outline:none;color:#4a5568;"></textarea>
+            </div>
+            <div class="modal-footer py-2">
+                {% if 'transcript.edit' in permissions %}
+                <button type="button" class="btn btn-sm btn-outline-primary" id="btnEditContent">
+                    <i class="bi bi-pencil me-1"></i>編輯
+                </button>
+                {% endif %}
+                <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="btnCancelEdit">
+                    <i class="bi bi-x-lg me-1"></i>取消
+                </button>
+                <button type="button" class="btn btn-sm btn-primary d-none" id="btnSaveContent">
+                    <i class="bi bi-check-lg me-1"></i>儲存
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">關閉</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════════════ Delete Confirm Modal ══════════════ -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="bi bi-exclamation-triangle text-danger me-2"></i>確認刪除</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center">
+                <p class="mb-0">確定要刪除此逐字稿紀錄嗎？</p>
+                <p class="text-muted small">此操作無法復原</p>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-sm btn-danger px-4" id="btnConfirmDelete">確認刪除</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    /* 頁面載入完成後：隱藏 loading、顯示表格 */
+    $(function(){
+        var $loading = $('#tableLoading');
+        var $wrapper = $('#tableWrapper');
+        $loading.addClass('fade-out');
+        setTimeout(function(){
+            $loading.remove();
+            $wrapper.removeClass('d-none');
+        }, 350);
+    });
+</script>
+<script>
+    var SERVER_PROMPT_DATA = {{ prompt_data | tojson }};
+    var USER_PERMISSIONS = {
+        create: {{ 'true' if 'transcript.create' in permissions else 'false' }},
+        edit: {{ 'true' if 'transcript.edit' in permissions else 'false' }},
+        delete: {{ 'true' if 'transcript.delete' in permissions else 'false' }},
+        download: {{ 'true' if 'transcript.download' in permissions else 'false' }},
+        prompt: {{ 'true' if 'transcript.prompt' in permissions else 'false' }}
+    };
+</script>
+<script src="/static/js/transcript.js?v=1.4"></script>
+{% endblock %}

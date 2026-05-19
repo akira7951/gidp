@@ -1,5 +1,5 @@
 from fastapi import HTTPException,status
-from sqlalchemy import Engine,case,text
+from sqlalchemy import Engine,case,text,update,select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.dialects.mysql import insert as mysql_insert
@@ -10,6 +10,7 @@ from app.utils.job_tracker import AsyncJobTracker
 from app.utils.error_logger import ErrorLogger
 from app.models.business_description import BusinessDescription
 from app.models.business_description_long import BusinessDescriptionLong
+from app.models.business_description_translate import BusinessDescriptionTranslate
 
 logger = logging.getLogger(__name__)
 E_LOGGER = ErrorLogger(service_name='sync_description')
@@ -90,7 +91,7 @@ def _producer_task(
         asyncio.run_coroutine_threadsafe(queue.put(None),loop).result()
 
 async def _batch_upsert(db: AsyncSession,model: Any,records: List[dict])->int:
-    """Insert on duplicate key update"""
+    """Insert on duplicate key update and reset translation status if description changed"""
     
     if not records: return 0
     
@@ -117,6 +118,25 @@ async def _batch_upsert(db: AsyncSession,model: Any,records: List[dict])->int:
     
     try:
         await db.execute(upsert_stmt)
+        
+        batch_cids = [r['company_id'] for r in records]
+        
+        reset_stmt = (
+            update(BusinessDescriptionTranslate)
+            .where(
+                BusinessDescriptionTranslate.cid.in_(batch_cids),
+                BusinessDescriptionTranslate.is_modified==1
+            )
+            .where(
+                select(table.c.description_zh)
+                .where(table.c.company_id==BusinessDescriptionTranslate.cid)
+                .scalar_subquery()
+                .is_(None)
+            )
+            .values(is_modified=0)
+        )
+        
+        await db.execute(reset_stmt)
         await db.commit()
         return len(records)
     except SQLAlchemyError as e:

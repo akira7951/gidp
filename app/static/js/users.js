@@ -59,8 +59,8 @@ $(document).ready(function(){
         var forData = {
             username: $('#username').val(),
             email: $('#email').val(),
-            password: $('#password').val()
-            // role: $('#role').val()
+            password: $('#password').val(),
+            role_id: parseInt($('#role').val())
         };
 
         var $btn = $(this).find('button[type="submit"]');
@@ -120,6 +120,79 @@ $(document).ready(function(){
             error: function(xhr)
             {
                 alert('刪除失敗: '+(xhr.responseJSON ? xhr.responseJSON.detail : '未知錯誤'));
+            }
+        });
+    });
+
+    // 編輯帳號 - 開啟 Modal
+    $(document).on('click','.btn-edit',function(){
+        var $btn = $(this);
+        $('#editUserId').val($btn.attr('data-id'));
+        $('#editEmail').val($btn.attr('data-email'));
+        $('#editUsername').val($btn.attr('data-name'));
+        $('#editRole').val($btn.attr('data-role-id'));
+        $('#editStatus').val($btn.attr('data-is-active'));
+        $('#editPassword').val('');
+
+        var modal = new bootstrap.Modal(document.getElementById('editUserModal'));
+        modal.show();
+    });
+
+    // 編輯帳號 - 產生密碼
+    $('#btnEditGeneratePass').on('click',function(){
+        $('#editPassword').val(generateStrongPassword(12));
+    });
+
+    // 編輯帳號 - 儲存
+    $('#btnSaveEdit').on('click',function(){
+        var uid = $('#editUserId').val();
+        var formData = {
+            username: $('#editUsername').val(),
+            role_id: parseInt($('#editRole').val()),
+            is_active: parseInt($('#editStatus').val())
+        };
+
+        var password = $('#editPassword').val().trim();
+        if(password){
+            formData.password = password;
+        }
+
+        if(!formData.username){
+            alert('使用者名稱不可為空');
+            return;
+        }
+
+        var $btn = $(this);
+        var originalBtnText = $btn.html();
+        $btn.prop('disabled',true).html('<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> 處理中...');
+
+        $.ajax({
+            url: `/users/${uid}`,
+            type: 'PUT',
+            contentType: 'application/json',
+            data: JSON.stringify(formData),
+            success: function(response)
+            {
+                alert('更新完成');
+                bootstrap.Modal.getInstance(document.getElementById('editUserModal')).hide();
+                location.reload();
+            },
+            error: function(xhr)
+            {
+                var errorMsg = '更新失敗';
+                if(xhr.responseJSON){
+                    if(xhr.status == 422 && Array.isArray(xhr.responseJSON.detail)){
+                        var firstError = xhr.responseJSON.detail[0];
+                        errorMsg = firstError.loc[1]+': '+firstError.msg;
+                    }else if(xhr.responseJSON.detail){
+                        errorMsg = xhr.responseJSON.detail;
+                    }
+                }
+                alert(errorMsg);
+            },
+            complete: function()
+            {
+                $btn.prop('disabled',false).html(originalBtnText);
             }
         });
     });

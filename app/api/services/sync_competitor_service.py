@@ -71,20 +71,15 @@ async def _load_existing_map(db: AsyncSession)->Dict[int,Dict]:
     return existing_map
 
 async def _batch_write(db: AsyncSession,records: List[dict],is_update: bool):
-    """Session.bulk_insert_mappings / bulk_update_mappings"""
+    """Session.bulk_insert_mappings / bulk_update_mappings with commit"""
     if not records: return
     
-    try:
-        if is_update:
-            # bulk update
-            await db.run_sync(lambda session: session.bulk_update_mappings(CompanyCompetitor,records))
-        else:
-            # bulk insert
-            await db.run_sync(lambda session: session.bulk_insert_mappings(CompanyCompetitor,records))
-    except Exception as e:
-        logger.error(f'Batch write failed (Update={is_update}): {e}')
-        await db.rollback()
-        raise e
+    if is_update:
+        await db.run_sync(lambda session: session.bulk_update_mappings(CompanyCompetitor,records))
+    else:
+        await db.run_sync(lambda session: session.bulk_insert_mappings(CompanyCompetitor,records))
+    
+    await db.commit()
 
 async def _process_deletes(db: AsyncSession,existing_ids: Set[int],seen_ids: Set[int])->int:
     ids_to_delete = list(existing_ids-seen_ids)
@@ -121,20 +116,30 @@ def _producer_task(sf_engine: Engine,queue: asyncio.Queue,loop: asyncio.Abstract
                 fut.result()
     except Exception as e:
         logger.error(f'Producer failed: {e}')
+        # 傳遞異常給 consumer，讓主流程知道 producer 失敗
+        asyncio.run_coroutine_threadsafe(queue.put(e),loop).result()
     finally:
         asyncio.run_coroutine_threadsafe(queue.put(None),loop).result()
 
 async def _consumer_task(db: AsyncSession,queue: asyncio.Queue,existing_map: Dict[int,Dict])->Tuple[int,int,int,Set[int]]:
-    """Consumer: login & write"""
+    """Consumer: compare & write"""
     total_inserted = 0
     total_updated = 0
     total_skipped = 0
     insert_buffer = []
     update_buffer = []
     seen_snowflake_ids = set()
+    producer_error = None
     
     while True:
         batch = await queue.get()
+        
+        # producer 發生錯誤
+        if isinstance(batch,Exception):
+            producer_error = batch
+            queue.task_done()
+            continue
+        
         if batch is None:
             queue.task_done()
             break
@@ -186,6 +191,10 @@ async def _consumer_task(db: AsyncSession,queue: asyncio.Queue,existing_map: Dic
     if update_buffer:
         await _batch_write(db,update_buffer,is_update=True)
         total_updated+=len(update_buffer)
+    
+    # 如果 producer 發生錯誤，拋出異常中斷主流程
+    if producer_error:
+        raise RuntimeError(f'Producer failed during sync: {producer_error}') from producer_error
     
     return total_inserted,total_updated,total_skipped,seen_snowflake_ids
 

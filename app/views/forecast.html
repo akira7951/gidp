@@ -1,0 +1,582 @@
+{% extends 'base.html' %}
+
+{% block title %} 法人財務預測 {% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="/static/css/forecast.css?v=10">
+{% endblock %}
+
+{% block content %}
+{% set permissions = request.state.permissions if request.state.permissions is defined else [] %}
+<div class="container-fluid py-4">
+
+    <!-- Info Banner -->
+    <div class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 mb-3" role="alert"
+        style="font-size:.85rem;">
+        <i class="bi bi-exclamation-triangle-fill"></i>
+        <div>
+            <strong>提醒：</strong>新增的報告預設為<strong>未釋出</strong>狀態，資料不會顯示在 API 上。請確認資料正確後，點擊清單中的「釋出」開關來發布給 API。
+        </div>
+    </div>
+
+    <!-- Bank Form Modal -->
+    <div class="modal fade" id="bankFormModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h6 class="modal-title" id="bankFormTitle"><i class="bi bi-building me-2"></i>新增券商</h6>
+                    <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="bfId">
+                    <div class="row g-3">
+                        <div class="col-md-4">
+                            <label class="form-label">代碼 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm bg-light border-0" id="bfCode"
+                                placeholder="A01" maxlength="10">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">簡稱 <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control form-control-sm bg-light border-0" id="bfName"
+                                placeholder="一銀" maxlength="50">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">類型 <span class="text-danger">*</span></label>
+                            <select class="form-select form-select-sm bg-light border-0" id="bfCategory">
+                                <option value="">請選擇</option>
+                                <option value="本土">本土</option>
+                                <option value="外資">外資</option>
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label">全名</label>
+                            <input type="text" class="form-control form-control-sm bg-light border-0" id="bfFullName"
+                                placeholder="第一商業銀行" maxlength="100">
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">啟用</label>
+                            <select class="form-select form-select-sm bg-light border-0" id="bfActive">
+                                <option value="1">啟用</option>
+                                <option value="0">停用</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-sm forecast-btn-primary" id="btnSaveBank">
+                        <i class="bi bi-check-lg me-1"></i>儲存
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab Navigation -->
+    <ul class="nav nav-pills forecast-tabs mb-4" id="forecastTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="tab-quarterly" data-bs-toggle="pill" data-bs-target="#pane-quarterly"
+                type="button" role="tab" data-forecast-type="quarterly">
+                <i class="bi bi-calendar3 me-1"></i>季預測
+                <span class="tab-count">{{ stats.quarterly }}</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-annual" data-bs-toggle="pill" data-bs-target="#pane-annual" type="button"
+                role="tab" data-forecast-type="annual">
+                <i class="bi bi-calendar-range me-1"></i>年預測
+                <span class="tab-count">{{ stats.annual }}</span>
+            </button>
+        </li>
+    </ul>
+
+    <!-- Tab Content -->
+    <div class="tab-content" id="forecastTabContent">
+
+        <!-- ═══ Quarterly Tab ═══ -->
+        <div class="tab-pane fade show active" id="pane-quarterly" role="tabpanel">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-list-ul me-2"></i>季預測報告清單</span>
+                    <div class="d-flex align-items-center gap-2">
+                        {% if 'forecast_quarterly_bulk_publish' in permissions %}
+                        <button class="btn btn-sm forecast-btn-publish btn-bulk-publish" data-forecast-type="quarterly">
+                            <i class="bi bi-send-check me-1"></i>一鍵釋出
+                        </button>
+                        {% endif %}
+                        {% if 'forecast_quarterly_import' in permissions %}
+                        <button class="btn btn-sm forecast-btn-secondary btn-open-import"
+                            data-forecast-type="quarterly">
+                            <i class="bi bi-cloud-arrow-up me-1"></i>匯入
+                        </button>
+                        {% endif %}
+                        {% if 'forecast_quarterly_create' in permissions %}
+                        <button class="btn btn-sm forecast-btn-primary btn-open-create" data-forecast-type="quarterly">
+                            <i class="bi bi-plus-lg me-1"></i>新增季報告
+                        </button>
+                        {% endif %}
+                        <button class="btn btn-sm btn-outline-secondary border-0" title="重新整理"
+                            onclick="location.reload()">
+                            <i class="bi bi-arrow-clockwise"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-loader" data-skeleton="quarterly">
+                        <div class="loader-dots"><span></span><span></span><span></span></div>
+                        <span class="text-muted" style="font-size:.85rem;">資料載入中...</span>
+                    </div>
+                    <div class="table-responsive d-none" data-tablewrap="quarterly">
+                        <table id="forecastTableQ" class="table table-hover align-middle" style="width:100%">
+                            <thead class="thead-light-gray">
+                                <tr>
+                                    <th class="text-center" style="width:4%">ID</th>
+                                    <th class="text-center" style="width:6%">股票代號</th>
+                                    <th class="text-center" style="width:8%">預測基準季</th>
+                                    <th class="text-center" style="width:8%">發布日期</th>
+                                    <th class="text-center" style="width:10%">發布券商</th>
+                                    <th class="text-center" style="width:6%">投資觀點</th>
+                                    <th class="text-center" style="width:4%" title="釋出給API">釋出</th>
+                                    <th class="text-center" style="width:12%">建立時間</th>
+                                    <th class="text-center" style="width:7%">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for r in quarterly_reports | default([]) %}
+                                <tr data-id="{{ r.id }}">
+                                    <td class="text-center text-muted">{{ r.id }}</td>
+                                    <td class="text-center fw-bold text-secondary">{{ r.stock_code }}</td>
+                                    <td class="text-center text-muted">{{ r.forecast_base_year or '-' }}</td>
+                                    <td class="text-center text-muted">{{ r.date_released.strftime('%Y-%m-%d') if
+                                        r.date_released else '-' }}</td>
+                                    <td class="text-center text-muted">{{ r.bank.name if r.bank else '-' }}</td>
+                                    <td class="text-center">
+                                        {% if r.point_of_view %}
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border-0">{{
+                                            r.point_of_view }}</span>
+                                        {% else %}-{% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="form-check form-switch d-flex justify-content-center mb-0">
+                                            <input class="form-check-input toggle-publish" type="checkbox"
+                                                data-id="{{ r.id }}" {% if r.is_published %}checked{% endif %} {%
+                                                if 'forecast_quarterly_publish' not in permissions %}disabled{% endif %}>
+                                        </div>
+                                    </td>
+                                    <td class="text-center text-muted small">{{ r.created_at or '-' }}</td>
+                                    <td class="text-center">
+                                        <div class="btn-group btn-group-sm">
+                                            <button
+                                                class="btn btn-outline-secondary border-0 {{ 'btn-detail' if 'forecast_quarterly_view' in permissions else 'disabled opacity-25 pe-none' }}"
+                                                data-id="{{ r.id }}" title="檢視明細"><i class="bi bi-eye"></i></button>
+                                            <button
+                                                class="btn btn-outline-secondary border-0 {{ 'btn-edit' if 'forecast_quarterly_edit' in permissions else 'disabled opacity-25 pe-none' }}"
+                                                data-id="{{ r.id }}" title="編輯"><i class="bi bi-pencil"></i></button>
+                                            <button
+                                                class="btn btn-outline-secondary border-0 {{ 'btn-delete' if 'forecast_quarterly_delete' in permissions else 'disabled opacity-25 pe-none' }}"
+                                                data-id="{{ r.id }}" title="刪除"><i class="bi bi-trash"></i></button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane fade" id="pane-annual" role="tabpanel">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-list-ul me-2"></i>年預測報告清單</span>
+                    <div class="d-flex align-items-center gap-2">
+                        {% if 'forecast_annual_bulk_publish' in permissions %}
+                        <button class="btn btn-sm forecast-btn-publish btn-bulk-publish" data-forecast-type="annual">
+                            <i class="bi bi-send-check me-1"></i>一鍵釋出
+                        </button>
+                        {% endif %}
+                        {% if 'forecast_annual_import' in permissions %}
+                        <button class="btn btn-sm forecast-btn-secondary btn-open-import" data-forecast-type="annual">
+                            <i class="bi bi-cloud-arrow-up me-1"></i>匯入
+                        </button>
+                        {% endif %}
+                        {% if 'forecast_annual_create' in permissions %}
+                        <button class="btn btn-sm forecast-btn-primary btn-open-create" data-forecast-type="annual">
+                            <i class="bi bi-plus-lg me-1"></i>新增年報告
+                        </button>
+                        {% endif %}
+                        <button class="btn btn-sm btn-outline-secondary border-0" title="重新整理"
+                            onclick="location.reload()">
+                            <i class="bi bi-arrow-clockwise"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-loader" data-skeleton="annual">
+                        <div class="loader-dots"><span></span><span></span><span></span></div>
+                        <span class="text-muted" style="font-size:.85rem;">資料載入中...</span>
+                    </div>
+                    <div class="table-responsive d-none" data-tablewrap="annual">
+                        <table id="forecastTableA" class="table table-hover align-middle" style="width:100%">
+                            <thead class="thead-light-gray">
+                                <tr>
+                                    <th class="text-center" style="width:4%">ID</th>
+                                    <th class="text-center" style="width:6%">股票代號</th>
+                                    <th class="text-center" style="width:8%">預測基準年</th>
+                                    <th class="text-center" style="width:8%">發布日期</th>
+                                    <th class="text-center" style="width:10%">發布券商</th>
+                                    <th class="text-center" style="width:6%">投資觀點</th>
+                                    <th class="text-center" style="width:4%" title="釋出給API">釋出</th>
+                                    <th class="text-center" style="width:12%">建立時間</th>
+                                    <th class="text-center" style="width:7%">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for r in annual_reports | default([]) %}
+                                <tr data-id="{{ r.id }}">
+                                    <td class="text-center text-muted">{{ r.id }}</td>
+                                    <td class="text-center fw-bold text-secondary">{{ r.stock_code }}</td>
+                                    <td class="text-center text-muted">{{ r.forecast_base_year or '-' }}</td>
+                                    <td class="text-center text-muted">{{ r.date_released.strftime('%Y-%m-%d') if
+                                        r.date_released else '-' }}</td>
+                                    <td class="text-center text-muted">{{ r.bank.name if r.bank else '-' }}</td>
+                                    <td class="text-center">
+                                        {% if r.point_of_view %}
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border-0">{{
+                                            r.point_of_view }}</span>
+                                        {% else %}-{% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        <div class="form-check form-switch d-flex justify-content-center mb-0">
+                                            <input class="form-check-input toggle-publish" type="checkbox"
+                                                data-id="{{ r.id }}" {% if r.is_published %}checked{% endif %} {%
+                                                if 'forecast_annual_publish' not in permissions %}disabled{% endif %}>
+                                        </div>
+                                    </td>
+                                    <td class="text-center text-muted small">{{ r.created_at or '-' }}</td>
+                                    <td class="text-center">
+                                        <div class="btn-group btn-group-sm">
+                                            <button
+                                                class="btn btn-outline-secondary border-0 {{ 'btn-detail' if 'forecast_annual_view' in permissions else 'disabled opacity-25 pe-none' }}"
+                                                data-id="{{ r.id }}" title="檢視明細"><i class="bi bi-eye"></i></button>
+                                            <button
+                                                class="btn btn-outline-secondary border-0 {{ 'btn-edit' if 'forecast_annual_edit' in permissions else 'disabled opacity-25 pe-none' }}"
+                                                data-id="{{ r.id }}" title="編輯"><i class="bi bi-pencil"></i></button>
+                                            <button
+                                                class="btn btn-outline-secondary border-0 {{ 'btn-delete' if 'forecast_annual_delete' in permissions else 'disabled opacity-25 pe-none' }}"
+                                                data-id="{{ r.id }}" title="刪除"><i class="bi bi-trash"></i></button>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ 券商管理 ═══ -->
+    <div class="card mt-4 bank-mgmt-card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-building me-2"></i>券商 / 研究機構管理</span>
+            <div class="d-flex align-items-center gap-2">
+                {% if 'forecast_bank_create' in permissions %}
+                <button class="btn btn-sm forecast-btn-primary" id="btnAddBank">
+                    <i class="bi bi-plus-lg me-1"></i>新增券商
+                </button>
+                {% endif %}
+                <button class="btn btn-sm btn-outline-secondary border-0" title="重新整理" onclick="location.reload()">
+                    <i class="bi bi-arrow-clockwise"></i>
+                </button>
+            </div>
+        </div>
+        <div id="bankMgmtBody">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table id="bankTable" class="table table-sm table-hover align-middle mb-0" style="font-size:.85rem;">
+                        <thead class="thead-light-gray">
+                            <tr>
+                                <th class="text-center" style="width:5%">ID</th>
+                                <th class="text-center" style="width:10%">代碼</th>
+                                <th class="text-center" style="width:12%">簡稱</th>
+                                <th class="text-center" style="width:20%">全名</th>
+                                <th class="text-center" style="width:8%">類型</th>
+                                <th class="text-center" style="width:12%">完整代碼</th>
+                                <th class="text-center" style="width:8%">啟用</th>
+                                <th class="text-center" style="width:10%">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for b in all_banks %}
+                            <tr data-bank-id="{{ b.id }}">
+                                <td class="text-center text-muted">{{ b.id }}</td>
+                                <td class="text-center"><code>{{ b.code }}</code></td>
+                                <td class="text-center fw-bold">{{ b.name }}</td>
+                                <td class="text-center text-muted">{{ b.full_name or '-' }}</td>
+                                <td class="text-center">
+                                    <span class="badge {{ 'bg-primary' if b.category == '外資' else 'bg-secondary' }} bg-opacity-10 {{ 'text-primary' if b.category == '外資' else 'text-secondary' }}">{{ b.category }}</span>
+                                </td>
+                                <td class="text-center text-muted"><code>{{ b.type_code }}</code></td>
+                                <td class="text-center">
+                                    {% if b.is_active %}<i class="bi bi-check-circle-fill text-success"></i>{% else %}<i class="bi bi-x-circle text-muted"></i>{% endif %}
+                                </td>
+                                <td class="text-center">
+                                    <div class="btn-group btn-group-sm">
+                                        <button class="btn btn-outline-secondary border-0 {{ 'btn-edit-bank' if 'forecast_bank_edit' in permissions else 'disabled opacity-25 pe-none' }}"
+                                            data-bank='{{ {"id":b.id,"code":b.code,"name":b.name,"full_name":b.full_name or "","category":b.category,"is_active":b.is_active} | tojson }}'
+                                            title="編輯"><i class="bi bi-pencil"></i></button>
+                                        <button class="btn btn-outline-secondary border-0 {{ 'btn-delete-bank' if 'forecast_bank_delete' in permissions else 'disabled opacity-25 pe-none' }}"
+                                            data-id="{{ b.id }}" data-name="{{ b.name }}" title="刪除"><i class="bi bi-trash"></i></button>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════ Create / Edit Modal ══════ -->
+<div class="modal fade" id="formModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title" id="formModalTitle"><i class="bi bi-plus-circle me-2"></i>新增報告</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editReportId">
+                <input type="hidden" id="fmForecastType">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label">股票代號 <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control form-control-sm bg-light border-0" id="fmStockCode"
+                            placeholder="例：2330" maxlength="10">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" id="fmBaseYearLabel">預測基準年/季</label>
+                        <select class="form-select form-select-sm bg-light border-0" id="fmBaseYear">
+                            <option value="">請選擇</option>
+                            <!-- Options dynamically populated by JS -->
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">發布日期</label>
+                        <input type="date" class="form-control form-control-sm bg-light border-0" id="fmDateReleased">
+                    </div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">發布券商/研究機構</label>
+                        <select class="form-select form-select-sm bg-light border-0" id="fmInvBank">
+                            <option value="">請選擇</option>
+                            {% set local_banks = banks | selectattr('category', 'equalto', '本土') | list %}
+                            {% set foreign_banks = banks | selectattr('category', 'equalto', '外資') | list %}
+                            {% if local_banks %}
+                            <optgroup label="本土券商">
+                                {% for b in local_banks %}
+                                <option value="{{ b.id }}" data-type-code="{{ b.type_code }}">{{ b.name }}（{{
+                                    b.full_name or b.code }}）</option>
+                                {% endfor %}
+                            </optgroup>
+                            {% endif %}
+                            {% if foreign_banks %}
+                            <optgroup label="外資券商">
+                                {% for b in foreign_banks %}
+                                <option value="{{ b.id }}" data-type-code="{{ b.type_code }}">{{ b.name }}（{{
+                                    b.full_name or b.code }}）</option>
+                                {% endfor %}
+                            </optgroup>
+                            {% endif %}
+                        </select>
+                        <input type="hidden" id="fmInvBankType">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">投資評等</label>
+                        <select class="form-select form-select-sm bg-light border-0" id="fmPointOfView">
+                            <option value="">請選擇</option>
+                            <option value="樂觀">樂觀</option>
+                            <option value="中立">中立</option>
+                            <option value="悲觀">悲觀</option>
+                            <option value="未評等">未評等</option>
+                            <!-- <optgroup label="買進 / 正向">
+                                <option value="樂觀">樂觀</option>
+                                <option value="買進">買進</option>
+                                <option value="逢低買進">逢低買進</option>
+                                <option value="增加持股">增加持股</option>
+                                <option value="Buy">Buy</option>
+                                <option value="Overweight">Overweight</option>
+                                <option value="Outperform">Outperform</option>
+                            </optgroup>
+                            <optgroup label="中立 / 持有">
+                                <option value="中立">中立</option>
+                                <option value="持有">持有</option>
+                                <option value="區間操作">區間操作</option>
+                                <option value="Hold">Hold</option>
+                                <option value="Equalweight">Equalweight</option>
+                                <option value="Neutral">Neutral</option>
+                            </optgroup>
+                            <optgroup label="賣出 / 負向">
+                                <option value="悲觀">悲觀</option>
+                                <option value="賣出">賣出</option>
+                                <option value="減持">減持</option>
+                                <option value="Sell">Sell</option>
+                                <option value="Underweight">Underweight</option>
+                                <option value="Underperform">Underperform</option>
+                            </optgroup>
+                            <optgroup label="其他">
+                                <option value="未評等">未評等</option>
+                            </optgroup> -->
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Period Data -->
+                <hr>
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold text-secondary"><i class="bi bi-bar-chart-line me-1"></i>各期預測數據</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnAddPeriod">
+                        <i class="bi bi-plus-lg me-1"></i>新增期數
+                    </button>
+                </div>
+                <div id="periodsContainer"></div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-sm btn-light-gray px-4" id="btnSaveReport">
+                    <i class="bi bi-check-lg me-1"></i>儲存
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════ Detail Modal ══════ -->
+<div class="modal fade" id="detailModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-eye me-2"></i>報告明細</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="detailBody">
+                <div class="text-center text-muted py-5">
+                    <div class="spinner-border spinner-border-sm me-2"></div>載入中...
+                </div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">關閉</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════ Delete Confirm Modal ══════ -->
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title"><i class="bi bi-exclamation-triangle text-danger me-2"></i>確認刪除</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <p class="mb-0">確定要刪除此筆報告嗎？</p>
+                <p class="text-muted small">此操作無法復原，所有期數資料也會一併刪除</p>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-sm btn-danger px-4" id="btnConfirmDelete">確認刪除</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ══════ Import Modal ══════ -->
+<div class="modal fade" id="importModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header py-2">
+                <h6 class="modal-title"><i class="bi bi-upload me-2"></i>匯入 CSV / XLSX</h6>
+                <button type="button" class="btn-close" id="importModalClose" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Warning Banner -->
+                <div class="alert alert-warning d-flex align-items-center gap-2 py-1 px-3 mb-2"
+                    style="font-size:.8rem;">
+                    <i class="bi bi-exclamation-triangle-fill text-warning" style="font-size:.95rem;flex-shrink:0;"></i>
+                    <span>處理中請勿關閉視窗，大量資料需數十秒。</span>
+                </div>
+                <div class="alert alert-danger d-flex align-items-center gap-2 py-1 px-3 mb-3" style="font-size:.8rem;">
+                    <i class="bi bi-broadcast text-danger" style="font-size:.95rem;flex-shrink:0;"></i>
+                    <span>匯入完成後將<strong>自動釋出 API</strong>，請確認內容無誤再上傳。</span>
+                </div>
+                <!-- Upload Zone -->
+                <div id="importDropzone" class="import-dropzone">
+                    <i class="bi bi-cloud-arrow-up" style="font-size:2rem;color:#94a3b8;"></i>
+                    <p class="mb-1 fw-semibold text-secondary" style="font-size:.9rem;">拖曳檔案到這裡，或點擊選擇檔案</p>
+                    <p class="mb-0 small text-muted">支援 .csv / .xlsx / .xls（上限 10MB）</p>
+                    <input type="file" id="importFileInput" accept=".csv,.xlsx,.xls" class="d-none">
+                </div>
+                <!-- Selected file info -->
+                <div id="importFileInfo" class="d-none mt-3">
+                    <div class="d-flex align-items-center gap-2 p-2 bg-light rounded">
+                        <i class="bi bi-file-earmark-spreadsheet text-success fs-4"></i>
+                        <div class="flex-grow-1">
+                            <div class="fw-semibold small" id="importFileName"></div>
+                            <div class="text-muted" style="font-size:.75rem;" id="importFileSize"></div>
+                        </div>
+                        <button class="btn btn-sm btn-outline-danger border-0" id="btnClearFile" title="移除"><i
+                                class="bi bi-x-lg"></i></button>
+                    </div>
+                </div>
+                <!-- Processing Status (replaces progress bar) -->
+                <div id="importProcessing" class="d-none mt-3">
+                    <div class="d-flex flex-column align-items-center gap-2 py-3 bg-light rounded">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="spinner-border spinner-border-sm text-secondary" role="status"></div>
+                            <span class="text-secondary fw-semibold" style="font-size:.9rem;"
+                                id="importProcessingText">資料匯入處理中...</span>
+                        </div>
+                        <div class="w-75">
+                            <div class="progress" style="height:5px;">
+                                <div class="progress-bar bg-secondary" id="importStreamBar"
+                                    style="width:0%;transition:width .3s;"></div>
+                            </div>
+                        </div>
+                        <span class="text-muted" style="font-size:.75rem;" id="importProcessingDetail"></span>
+                    </div>
+                </div>
+                <!-- Result -->
+                <div id="importResult" class="d-none mt-3"></div>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="importModalCancelBtn"
+                    data-bs-dismiss="modal">關閉</button>
+                <button type="button" class="btn btn-sm btn-light-gray px-4" id="btnDoImport" disabled>
+                    <i class="bi bi-cloud-arrow-up me-1"></i>開始匯入
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast-container">
+    <div class="toast align-items-center border-0" id="appToast" role="alert" data-bs-delay="3000">
+        <div class="d-flex">
+            <div class="toast-body" id="toastMsg"></div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/forecast.js"></script>
+{% endblock %}

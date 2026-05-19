@@ -124,9 +124,17 @@ $(function(){
             
                 const d = res.data;
                 const formatText = (text) => text ? text.replace(/\n/g, '<br>') : '暫無資料';
+                const formatUrl = (url)=>{
+                    if(!url) return '#';
+                    if(!url.match(/^https?:\/\//)){
+                        return 'http://'+url
+                    }
+                    return url;
+                }
             
                 // render
                 $('#d_cid').text(d.id || '');
+                $('#va_cid').text(d.va_cid || '');
                 $('#d_c_name').text(d.c_name || '');
                 $('#d_ind').text(d.industry || '');
                 $('#d_status').text(d.status || '');
@@ -140,7 +148,7 @@ $(function(){
                 $('#d_addr3').text(d.addr3 || '');
                 $('#d_addr4').text(d.addr4 || '');
                 $('#d_founded').text(d.founded || '');
-                $('#d_webpage').text(d.webpage || '').attr('href', d.webpage || '#');
+                $('#d_webpage').text(d.webpage || '').attr('href',formatUrl(d.webpage));
                 $('#box_short_zh').html(formatText(d.short_desc_zh));
                 $('#box_short_en').html(formatText(d.short_desc));
                 $('#box_long_zh').html(formatText(d.long_desc_zh));

@@ -10,6 +10,8 @@ PROJECT_NAME: str = os.getenv('PROJECT_NAME')
 TIME_ZONE: str = os.getenv('TIME_ZONE','Asia/Taipei')
 ENVIRONMENT: str = os.getenv('ENVIRONMENT')
 DOCS: str = os.getenv('DOCS','/docs')
+DOCS_USERNAME: str = os.getenv('DOCS_USERNAME','')
+DOCS_PASSWORD: str = os.getenv('DOCS_PASSWORD','')
 ENABLE_SCHEDULER: bool = os.getenv('ENABLE_SCHEDULER',False).lower() in ('1','true','yes')
 
 # CORS
@@ -17,8 +19,8 @@ ALLOWED_HOST = os.getenv('ALLOWED_HOST')
 ALLOWED_HOST: List[str] = [h.strip() for h in ALLOWED_HOST.split(",") if h.strip()]
 
 # Admin
-COOKIE_SECURE: bool = os.getenv('ENABLE_SCHEDULER',False).lower() in ('1','true')
-HTTP_ONLY: bool = os.getenv('ENABLE_SCHEDULER',False).lower() in ('1','true')
+COOKIE_SECURE: bool = os.getenv('COOKIE_SECURE',False).lower() in ('1','true')
+HTTP_ONLY: bool = os.getenv('HTTP_ONLY',False).lower() in ('1','true')
 MAX_AGE: int = os.getenv('MAX_AGE',14400)
 
 # RQ
@@ -40,11 +42,16 @@ DB_USERNAME: str = os.getenv('DB_USERNAME')
 DB_PASSWORD: str = os.getenv('DB_PASSWORD')
 DB_NAME: str = os.getenv('DB_NAME')
 
-# dynamo
+# AWS
 AWS_ACCESS_KEY_ID: str = os.getenv('AWS_ACCESS_KEY_ID')
 AWS_SECRET_ACCESS_KEY: str = os.getenv('AWS_SECRET_ACCESS_KEY')
 AWS_REGION: str = os.getenv('AWS_REGION')
+# TW dynamo region
+AWS_TW_INDICATOR_REGION: str = os.getenv('AWS_TW_REGION')
+# dynamo
 DYNAMODB_TABLE: str = os.getenv('DYNAMODB_TABLE')
+# S3
+S3_BUCKET: str = os.getenv('S3_BUCKET')
 
 # S&P global
 SNP_BASE_URL: str = os.getenv('SNP_BASE_URL','https://api-ciq.marketintelligence.spglobal.com/gdsapi/rest')
@@ -92,6 +99,15 @@ ALPHAVANTAGE_TOKEN: str= os.getenv('ALPHAVANTAGE_TOKEN')
 # Google API
 GOOGLE_API_KEY: str = os.getenv('GOOGLE_API_KEY')
 GOOGLE_TRANSLATE_URL: str = os.getenv('GOOGLE_TRANSLATE_URL','https://translation.googleapis.com/language/translate/v2')
+GOOGLE_CHAT_WEBHOOK_TEST: str = os.getenv('GOOGLE_CHAT_WEBHOOK_TEST')
 
 # Gemini
 GEMINI_API_KEY: str = os.getenv('GEMINI_API_KEY')
+
+# GCP Vertex AI (Gemini ADC)
+GOOGLE_ADC_SECRET_NAME: str = os.getenv('GOOGLE_ADC_SECRET_NAME')
+GOOGLE_CLOUD_PROJECT: str = os.getenv('GOOGLE_CLOUD_PROJECT')
+GOOGLE_CLOUD_LOCATION: str = os.getenv('GOOGLE_CLOUD_LOCATION','global')
+
+# yt-dlp Proxy (Webshare residential proxy for YouTube)
+YT_PROXY: str = os.getenv('YT_PROXY','')

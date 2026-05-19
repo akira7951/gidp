@@ -22,7 +22,9 @@ from app.tasks.test_task import service_test_6_task
 from app.utils.ai_gemini import AIGemini
 from app.utils.rq_helper import RQHelper
 from app.utils.rkd import RKDExecutor
-import asyncio
+import asyncio,uuid
+
+from app.adapters.va_client import VAClient
 
 import time,re
 
@@ -447,3 +449,240 @@ async def get_financial_json(ticker: str = '2330.TW')->Dict[str,Any]:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=error_msg
         )
+
+async def test_va_batch():
+    start_time = time.perf_counter()
+    endpoint = '/api3/parametermeta_opssd'
+    cids = [13096]
+    
+    payloads = [
+        {
+            'cid': cid,
+            'additionalinfo': False,
+            'format': 'json'
+        }
+        for cid in cids
+    ]
+    
+    client = VAClient()
+    
+    try:
+        await asyncio.to_thread(client.login)
+    except Exception as e:
+        return {'success': False, 'detail': f'Login Failed: {str(e)}', 'elapsed': 0}
+    
+    try:
+        results_list, task_duration = await asyncio.to_thread(
+            client.request_parallel,
+            endpoint,
+            payloads,
+            max_workers=20,
+            method='GET'
+        )
+        
+        flat_data = []
+        success_count = 0
+        
+        for r in results_list:
+            if r.get('success'):
+                success_count += 1
+                api_response = r.get('data')
+                
+                if isinstance(api_response, dict) and 'data' in api_response:
+                    items = api_response['data']
+                    if isinstance(items, list):
+                        for item in items:
+                            filtered_item = {
+                                'cid': item.get('cid'),
+                                'pid': item.get('pid'),
+                                'pname': item.get('pname')
+                            }
+                            flat_data.append(filtered_item)
+
+        elapsed = round(time.perf_counter()-start_time,3)
+        
+        return {
+            'success': True,
+            'detail': f'Processed {len(cids)} CIDs',
+            'elapsed': elapsed,
+            'statistics': {
+                'total_requests': len(cids),
+                'success_requests': success_count,
+                'failed_requests': len(cids)-success_count,
+                'total_items_retrieved': len(flat_data),
+                'thread_pool_duration': round(task_duration,3)
+            },
+            'data': flat_data
+        }
+
+    except Exception as e:
+        return {
+            'success': False,
+            'detail': f'Batch Process Failed: {str(e)}',
+            'data': []
+        }
+
+async def test_groq_whisper(file_bytes: bytes,filename: str,language: str = None):
+    """
+    使用 Groq Whisper Large V3 將音訊/影片轉換為逐字稿
+    支援格式: flac, mp3, mp4, mpeg, mpga, m4a, ogg, wav, webm
+    """
+    from groq import Groq
+    from app.core.config import GROQ_API_KEY
+    import uuid
+
+    start_time = time.perf_counter()
+
+    # Whisper prompt: 引導模型輸出格式與風格
+    prompt = (
+        '請使用繁體中文輸出，加入適當的標點符號（逗號、句號、問號等）。'
+        '逐字記錄所有語音內容，不可省略任何聲音，包含語助詞、口頭禪與重複用語。'
+        '內容要區分段落。'
+    )
+
+    try:
+        client = Groq(api_key=GROQ_API_KEY)
+
+        # 使用 tuple 格式傳遞檔案 (filename, content)
+        params = {
+            'file': (filename,file_bytes),
+            'model': 'whisper-large-v3',
+            'prompt': prompt,
+            'response_format': 'verbose_json',
+            'timestamp_granularities': ['segment'],
+            'temperature': 0.0
+        }
+
+        if language:
+            params['language'] = language
+
+        transcription = await asyncio.to_thread(
+            lambda: client.audio.transcriptions.create(**params)
+        )
+
+        # 解析 segments
+        segments = []
+        if hasattr(transcription,'segments') and transcription.segments:
+            for seg in transcription.segments:
+                segments.append({
+                    'id': seg.get('id') if isinstance(seg,dict) else getattr(seg,'id',None),
+                    'start': seg.get('start') if isinstance(seg,dict) else getattr(seg,'start',None),
+                    'end': seg.get('end') if isinstance(seg,dict) else getattr(seg,'end',None),
+                    'text': seg.get('text') if isinstance(seg,dict) else getattr(seg,'text',''),
+                })
+
+        return {
+            'success': True,
+            'detail': 'Groq Whisper 轉錄完成',
+            'elapsed_seconds': round(time.perf_counter()-start_time,3),
+            'data': {
+                'uuid': uuid.uuid4(),
+                'filename': filename,
+                'language': getattr(transcription,'language',None),
+                'duration': getattr(transcription,'duration',None),
+                'text': transcription.text,
+                'segments': segments
+            }
+        }
+
+    except Exception as e:
+        elapsed = round(time.perf_counter()-start_time,3)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f'Groq Whisper Error ({elapsed}s): {str(e)}'
+        )
+
+async def get_list_bucket():
+    from app.utils.s3_helper import S3Helper
+    
+    buckets = await S3Helper.list_objects()
+    return {
+        'success': True,
+        'data': buckets
+    }
+
+async def upload_file_to_s3():
+    from app.utils.s3_helper import S3Helper
+    
+    start_time = time.perf_counter()
+    
+    file_uuid = str(uuid.uuid4())
+    bucket = 'uanalyze-storage'
+    key = f'transcripts/{file_uuid}/source.json'
+    
+    # 測試用 JSON 資料
+    test_data = {
+        'uuid': file_uuid,
+        'model': 'whisper-large-v3',
+        'language': 'zh',
+        'duration': 1911.088,
+        'text': '這是一段測試逐字稿內容。',
+        'segments': [
+            {'id': 0,'start': 0.0,'end': 8.5,'text': '各位投資人大家好，'},
+            {'id': 1,'start': 8.5,'end': 15.1,'text': '歡迎參加鴻海精密股份有限公司2021年第一季法人說明會。'},
+            {'id': 2,'start': 16.2,'end': 25.4,'text': '我是吳俊義 James,非常榮幸有這個機會在近期加入鴻海集團擔任IR跟PR的負責主管。'},
+        ]
+    }
+    
+    result = await S3Helper.upload_json(key=key,data=test_data,bucket=bucket)
+    
+    return {
+        'success': True,
+        'detail': 'S3 上傳測試完成',
+        'elapsed_seconds': round(time.perf_counter()-start_time,3),
+        'data': {
+            'uuid': file_uuid,
+            'bucket': bucket,
+            'key': key,
+            's3_path': f's3://{bucket}/{key}',
+            'upload_result': result
+        }
+    }
+
+async def delete_file_from_s3(uuid: uuid):
+    from app.utils.s3_helper import S3Helper
+    
+    start_time = time.perf_counter()
+    
+    bucket = 'uanalyze-storage'
+    key = f'transcripts/{uuid}/source.json'
+    
+    result = await S3Helper.delete_object(key=key,bucket=bucket)
+    
+    return {
+        'success': True,
+        'detail': 'S3 刪除測試完成',
+        'elapsed_seconds': round(time.perf_counter()-start_time,3),
+        'data': {
+            'uuid': uuid,
+            'bucket': bucket,
+            'key': key,
+            's3_path': f's3://{bucket}/{key}',
+            'delete_result': result
+        }
+    }
+
+async def read_file_from_s3(uuid: uuid):
+    from app.utils.s3_helper import S3Helper
+    
+    start_time = time.perf_counter()
+    
+    bucket = 'uanalyze-storage'
+    key = f'transcripts/{uuid}/source.json'
+    
+    result = await S3Helper.download_json(key=key,bucket=bucket)
+    
+    elapsed = round(time.perf_counter()-start_time,3)
+    
+    return {
+        'success': True,
+        'detail': 'S3 讀取測試完成',
+        'elapsed_seconds': elapsed,
+        'data': {
+            'uuid': uuid,
+            'bucket': bucket,
+            'key': key,
+            's3_path': f's3://{bucket}/{key}',
+            'read_result': result
+        }
+    }

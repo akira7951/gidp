@@ -5,6 +5,7 @@ class UserCreateSchema(BaseModel):
     username: str
     email: EmailStr
     password: str
+    role_id: int = 1
     
     @field_validator('password')
     @classmethod
